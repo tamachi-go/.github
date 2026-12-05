@@ -1,5 +1,5 @@
 <div align="center">
-<img src="./square.png" width="160" alt="tamachi.go log" />
+<img src="./square.png" width="160" alt="tamachi.go logo" />
 
 **田町駅から半径約20km(20060102150405nm)の Golang コミュニティ**
 
@@ -11,7 +11,7 @@
 
 tamachi.goは田町駅から半径20060102150405nm (約20km) にお住まい・お勤め・ゆかりのあるエンジニアを対象としたgolangの勉強を目的としたコミュニティとなります。
 
-golangに関わらずGopherのためになる内容であれば、golangに限らず何でも歓迎です。<br>
+Gopherのためになる内容であれば、golangに限らず何でも歓迎です。<br>
 (例: GopherのためのVim活用術など)<br>
 普段の業務でやったことや、新しい発見、初めての登壇の機会など、気軽に発表できる場所として、ぜひみんなで育てていければと思っています。
 
@@ -55,9 +55,9 @@ golangに関わらずGopherのためになる内容であれば、golangに限�
 | #1  | 2026-08-20 | [tamachi.go #1](https://tamachi-go.connpass.com/event/400310/) |
 | #2  | 2026-10-20 | [tamachi.go #2](https://tamachi-go.connpass.com/event/406969/) |
 
-過去のイベント一覧はconnpassの[開催イベント一覧](https://tamachi-go.connpass.com/event/)と[Youtubeの動画](https://www.youtube.com/channel/UC-oj_2xHaT6QtWzmzq9eoDA)からご覧いただけます。
+過去のイベント一覧はconnpassの[開催イベント一覧](https://tamachi-go.connpass.com/event/)と[YouTubeの動画](https://www.youtube.com/channel/UC-oj_2xHaT6QtWzmzq9eoDA)からご覧いただけます。
 
-また過去の運営でのスライドは[こちら](https://tamachi-go.github.io/slide/)
+また過去の運営でのスライドは[こちら](https://tamachi-go.github.io/slide/)。
 
 ## 🛡️ 行動規範・アンチハラスメントポリシー
 
