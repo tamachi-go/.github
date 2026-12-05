@@ -64,6 +64,7 @@ Dependabot が更新するのは `.github/workflows/` 配下だけです。`.git
 - [ ] `main` のブランチ保護で必須チェックに `cspell` (ビルドなどのジョブがあればそれも。例: slide は `build`) を追加し、Require branches to be up to date を ON。必須チェックの候補はワークフローが一度実行されるまで UI に出ないので、下の cSpell を追加して CI を回してから設定します。Free プランなので private リポジトリではブランチ保護を使えません (lefthook と CI で守り、CI が通ってからマージします)
 - [ ] Code security
   - public: org の構成「tamachi-go default」が新規 public リポジトリに自動で適用されます (Dependabot alerts・secret scanning・push protection)
+  - private から public にした場合: 構成は新規作成時にしか自動で付かないので、org の構成「tamachi-go default」を手動で付けます
   - private: GitHub Advanced Security ベースの org 構成を使えないため、Settings → Code security で Dependabot alerts を手動で ON にします。Dependabot security updates は OFF のままにします (修正 PR は Renovate が出すため)
 - [ ] [cSpell のワークフローテンプレート](#cspell-のワークフローテンプレート) から `.github/workflows/cspell.yml` を追加し、`cspell.config.yaml`・`project-words.txt` を置く。`gh actions-lock` (初回のみ `gh extension install github/gh-actions-lock`) で `.github/workflows/actions.lock` を生成してコミット (lock は実行時に強制されるので、無いとワークフローが失敗します)
 - [ ] `.github/dependabot.yml` で GitHub Actions だけを更新対象にする
