@@ -1,0 +1,5 @@
+# 末尾の改行が抜けると、このリポジトリのファイルを写した先でも GitHub に警告が出る
+root = true
+
+[*]
+insert_final_newline = true
