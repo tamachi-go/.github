@@ -1,4 +1,9 @@
+# shfmt はオプションを渡さないとここを読む
+# 親ディレクトリの .editorconfig で結果が変わらないよう root にする
 root = true
 
 [*]
 insert_final_newline = true
+
+[*.sh]
+indent_style = tab

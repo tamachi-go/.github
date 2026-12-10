@@ -1,5 +1,5 @@
 # cSpell によるスペルチェックのワークフローです。
-# - リポジトリ直下に cspell.config.yaml と project-words.txt も追加してください (例は tamachi-go/.github の README を参照)。
+# - `mise run spell` で lefthook と同じ cspell (tools/_cspell の package-lock.json) を流します。リポジトリに tools/_cspell (spell.sh を含む)・mise.toml の [tools] の lefthook と node・[tasks]、lefthook.yml・cspell.config.yaml・project-words.txt なども置いてください (tamachi-go/.github の README を参照)。
 # - org のワークフローは actions.lock で固定されているため、追加後に `gh actions-lock` を実行して .github/workflows/actions.lock を更新・コミットしてください。
 name: cSpell
 
@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: streetsidesoftware/cspell-action@v9.3.0
+      - uses: jdx/mise-action@v5.4.0
         with:
-          config: ./cspell.config.yaml
+          version: 2026.11.15
+      - run: mise run spell
