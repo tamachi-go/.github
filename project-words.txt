@@ -8,3 +8,4 @@ distroless
 Behaviour
 lefthook
 kandogo
+shfmt

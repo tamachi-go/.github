@@ -1,3 +1,6 @@
 # mise: 個人用の mise 設定・秘密情報をコミットしないため
 mise.local.toml
 .mise.local.toml
+
+# mise run spell が npm ci で作る
+/tools/_cspell/node_modules/
