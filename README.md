@@ -51,7 +51,7 @@ tamachi
 
 ワークフローは `actions.lock` で固定しているので、追加後に `gh actions-lock` を実行して `.github/workflows/actions.lock` もコミットしてください。
 
-Dependabot が更新するのは `.github/workflows/` 配下だけです。`.github/workflows/cspell.yml` の Actions が更新されたら、`workflow-templates/cspell.yml` も同じバージョンに手動で揃えてください。`lefthook.yml` の `npx --yes cspell@x.y.z` は Dependabot も Renovate も更新しないので、cspell-action の版を上げたら、その版が使う cSpell の版に手動で揃えてください (このリポジトリと slide)。
+Dependabot が更新するのは `.github/workflows/` 配下だけです。`.github/workflows/cspell.yml` の Actions が更新されたら、`workflow-templates/cspell.yml` も同じバージョンに手動で揃えてください。`npx --yes cspell@x.y.z` の版は Dependabot も Renovate も更新しないので、cspell-action の版を上げたら、その版が使う cSpell の版に手動で揃えてください。対象は org の各リポジトリで `npx --yes cspell@` を含む箇所すべてです (`lefthook.yml` や docs の手順など。kandogo は `tools/_cspell/package-lock.json` を Renovate が更新するので対象外)。
 
 ## 新しく作る・公開するリポジトリのチェックリスト
 
