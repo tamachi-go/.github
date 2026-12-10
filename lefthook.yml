@@ -4,5 +4,5 @@ lefthook: mise exec -- lefthook
 pre-commit:
   commands:
     cspell:
-      # CI と同じ cspell (tools/_cspell の package-lock.json) で見る
+      # CI と同じ cspell (tamachi-go/.github の tools/_cspell の package-lock.json) で見る
       run: mise run spell -- {staged_files}

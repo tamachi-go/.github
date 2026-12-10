@@ -1,0 +1,121 @@
+name: cSpell (使う側)
+
+# 各リポジトリは mise.toml の SPELL_SHA に固定したこのリポジトリのコミットの tools/_cspell を tools/spell.sh で使い、SPELL_SHA は Renovate が main に合わせて上げて自動でマージする
+# そのため変える PR のうちに、public のリポジトリの main を PR の版で全体検査して、マージすると各リポジトリの Renovate の PR で誤字が出るものを止める
+# private の docs・expense はここから読めない。Renovate の PR でそれぞれの cSpell ワークフローが落ち、自動でマージされずに残るので、そこで気づく
+# 必須チェックにするので paths で絞らずに毎回起動し、関係するファイルが変わっていなければすぐ成功で終わる
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cspell-consumers:
+    runs-on: ubuntu-latest
+    steps:
+      # PR の base と比べるのに履歴が要る
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: 関係するファイルが変わったか
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          files=$(git diff --name-only "$BASE" HEAD)
+          if printf '%s\n' "$files" | grep -qE '^(tools/_cspell/|tools/spell\.sh$|mise\.toml$|\.github/workflows/cspell-consumers\.yml$)'; then
+            echo "relevant=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "tools/_cspell・tools/spell.sh・mise.toml・このワークフローは変わっていないので、見ずに終わります"
+            echo "relevant=false" >>"$GITHUB_OUTPUT"
+          fi
+      # 使う側の mise.toml には頼らず、このリポジトリの mise.toml の node を使う
+      - uses: jdx/mise-action@v5.4.0
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          version: 2026.11.15
+      # 使う側のディレクトリでは mise がそのリポジトリの設定 (.node-version など) を読むので、node のパスをここで決めて渡す
+      # 各リポジトリの mise.toml の SPELL_SHA の代わりに、PR の版 (checkout したマージコミット) をここから取ってこさせる
+      - name: node のパスと PR の版を決める
+        if: steps.changes.outputs.relevant == 'true'
+        run: |
+          node=$(mise which node)
+          dirname "$node" >>"$GITHUB_PATH"
+          {
+            echo "SPELL_URL=$GITHUB_WORKSPACE"
+            echo "SPELL_SHA=$(git rev-parse HEAD)"
+          } >>"$GITHUB_ENV"
+      # public なので PAT や secrets は要らない (checkout の token は空にできないので、contents: read の GITHUB_TOKEN のまま)
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/slide
+          path: consumers/slide
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/assets
+          path: consumers/assets
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/printgocco
+          path: consumers/printgocco
+          persist-credentials: false
+
+      # Renovate の PR は SPELL_SHA だけを上げるので、各リポジトリにコミットされている (古いかもしれない) tools/spell.sh で PR の版を流す
+      - name: slide を PR の版で見る
+        if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
+        working-directory: consumers/slide
+        run: |
+          if [ ! -f tools/spell.sh ]; then
+            echo "tools/spell.sh がまだないので、PR のものを置きます"
+            mkdir -p tools
+            cp "$GITHUB_WORKSPACE/tools/spell.sh" tools/spell.sh
+          fi
+          if grep -q SPELL_SHA mise.toml && ! grep -qE 'SPELL_SHA[[:space:]]*=[[:space:]]*"[0-9a-f]{40}"' mise.toml; then
+            echo "::error::mise.toml の SPELL_SHA が Renovate の拾える書き方 (SPELL_SHA = \"<40 桁の sha>\") ではありません"
+            exit 1
+          fi
+          bash tools/spell.sh
+      - name: assets を PR の版で見る
+        if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
+        working-directory: consumers/assets
+        run: |
+          if [ ! -f tools/spell.sh ]; then
+            echo "tools/spell.sh がまだないので、PR のものを置きます"
+            mkdir -p tools
+            cp "$GITHUB_WORKSPACE/tools/spell.sh" tools/spell.sh
+          fi
+          if grep -q SPELL_SHA mise.toml && ! grep -qE 'SPELL_SHA[[:space:]]*=[[:space:]]*"[0-9a-f]{40}"' mise.toml; then
+            echo "::error::mise.toml の SPELL_SHA が Renovate の拾える書き方 (SPELL_SHA = \"<40 桁の sha>\") ではありません"
+            exit 1
+          fi
+          bash tools/spell.sh
+      - name: printgocco を PR の版で見る
+        if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
+        working-directory: consumers/printgocco
+        run: |
+          if [ ! -f tools/spell.sh ]; then
+            echo "tools/spell.sh がまだないので、PR のものを置きます"
+            mkdir -p tools
+            cp "$GITHUB_WORKSPACE/tools/spell.sh" tools/spell.sh
+          fi
+          if grep -q SPELL_SHA mise.toml && ! grep -qE 'SPELL_SHA[[:space:]]*=[[:space:]]*"[0-9a-f]{40}"' mise.toml; then
+            echo "::error::mise.toml の SPELL_SHA が Renovate の拾える書き方 (SPELL_SHA = \"<40 桁の sha>\") ではありません"
+            exit 1
+          fi
+          bash tools/spell.sh
+
+      # これから各リポジトリに写す PR の tools/spell.sh も、空のキャッシュから取ってくるところから試す
+      - name: PR の tools/spell.sh で PR の版を取ってくる
+        if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
+        working-directory: consumers/slide
+        run: |
+          mkdir -p tools
+          cp "$GITHUB_WORKSPACE/tools/spell.sh" tools/spell.sh
+          SPELL_CACHE_DIR=$RUNNER_TEMP/spell-pr-entry bash tools/spell.sh
