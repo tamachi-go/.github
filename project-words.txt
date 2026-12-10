@@ -9,3 +9,5 @@ Behaviour
 lefthook
 kandogo
 shfmt
+printgocco
+Tera

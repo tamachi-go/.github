@@ -1,5 +1,5 @@
 {
   "name": "cSpell",
-  "description": "mise run spell (tools/_cspell で固定した cSpell) でリポジトリ内のスペルをチェックします (tools/_cspell の package.json・package-lock.json・spell.sh、mise.toml、cspell.config.yaml、project-words.txt が必要です)",
+  "description": "mise run spell (tamachi-go/.github の tools/_cspell で固定した cSpell) でリポジトリ内のスペルをチェックします (tools/spell.sh、mise.toml、cspell.config.yaml、project-words.txt が必要です)",
   "categories": ["Continuous integration"]
 }

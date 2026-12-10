@@ -20,6 +20,18 @@
     "minimumReleaseAge": null,
     "schedule": ["at any time"]
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "各リポジトリの mise.toml の [tasks.spell] の env にある SPELL_SHA (tools/spell.sh が取ってくる tamachi-go/.github のコミット) を、.github の main の先頭に合わせて上げる。",
+      "managerFilePatterns": ["/^mise\\.toml$/"],
+      "matchStrings": ["SPELL_SHA\\s*=\\s*\"(?<currentDigest>[0-9a-f]{40})\""],
+      "depNameTemplate": "tamachi-go/.github",
+      "packageNameTemplate": "https://github.com/tamachi-go/.github",
+      "currentValueTemplate": "main",
+      "datasourceTemplate": "git-refs"
+    }
+  ],
   "packageRules": [
     {
       "description": "Actions の更新は actions.lock を同時に再生成できる Dependabot に任せる (.github/dependabot.yml)。",
@@ -47,6 +59,15 @@
       "description": "同じタグの digest 更新 (ベースイメージの再ビルド) は待たずに出す。",
       "matchUpdateTypes": ["digest", "pinDigest"],
       "minimumReleaseAge": null
+    },
+    {
+      "description": "SPELL_SHA は待たずに上げて自動でマージする。git-refs はリリース日時を返さないので、上の digest の規則がなく待ち期間が残っていると永久に保留される。ここでも待ち期間を外し、digest の規則が変わっても保留されないようにする (cspell の版の 7 日待ちは .github の tools/_cspell の npm の更新で済んでいる)。packageRules が上の schedule に重なる仕組みで、この依存だけ曜日を外す。マージは GitHub の auto-merge に任せず Renovate が自分でし、ブランチのチェックがすべて通るまで待たせる。private のリポジトリは必須チェックを設定できず、GitHub の auto-merge ではチェックの結果を待たずにマージされうるため。",
+      "matchDatasources": ["git-refs"],
+      "matchDepNames": ["tamachi-go/.github"],
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"],
+      "automerge": true,
+      "platformAutomerge": false
     }
   ]
 }

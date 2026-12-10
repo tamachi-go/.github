@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Usage: spell.sh [<file>...]
+# Usage: SPELL_CSPELL=<cspell> spell.sh [<file>...]
 #
-# cspell でスペルチェックする。引数なしで追跡しているファイル全体、引数でファイル (リポジトリ直下からのパス) を見る
-#   - mise run spell (lefthook と CI) から呼ぶ
-#   - cspell は SPELL_CSPELL で替えられる (自分の node_modules を持つリポジトリ向け。実行ファイルのパス 1 つで、引数は書けない)
+# 今いるディレクトリのリポジトリを cspell でスペルチェックする。引数なしで追跡しているファイル全体、引数でファイル (リポジトリ直下からのパス) を見る
+#   - run.sh が SPELL_CSPELL に cspell の実行ファイルのパスを入れて呼ぶ
+#   - 設定はそのリポジトリの直下の cspell.config.yaml (辞書もそのリポジトリのもの)
 #
 # 引数がなければ git ls-files の一覧 (追跡しているファイルだけ) を見る。glob で探すと、追跡していない無視ファイル (mise.local.toml など) を拾い、
 #   --gitignore を付けると git add -f で追跡しているファイルを見落とすため
@@ -21,15 +21,15 @@
 
 set -eu -o pipefail
 
-# 別の場所から直接流しても、このスクリプトがあるリポジトリの直下を基準にする (引数のパスも直下から)
+# このスクリプトは .github から取ってきたキャッシュに置かれるので、置き場所ではなく今いるディレクトリのリポジトリの直下を基準にする (引数のパスも直下から)
 # GIT_DIR などを外すのは、受け継いだ値が別の場所を指すことがあるため
 #   linked worktree のフックの中では GIT_DIR が渡され、そのままだと今いるディレクトリを直下と答える
 #   親リポジトリのフックからサブモジュールで流すと、git ls-files が親の一覧を返す
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-root=$(CDPATH='' cd -- "$(dirname -- "$0")" && git rev-parse --show-toplevel)
+root=$(git rev-parse --show-toplevel)
 cd "$root"
 
-cspell=${SPELL_CSPELL:-tools/_cspell/node_modules/.bin/cspell}
+cspell=${SPELL_CSPELL:?spell: SPELL_CSPELL がありません。run.sh から呼んでください}
 
 untrimmed() {
 	local LC_ALL=C

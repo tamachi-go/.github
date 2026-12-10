@@ -2,5 +2,5 @@
 mise.local.toml
 .mise.local.toml
 
-# mise run spell が npm ci で作る
+# tools/_cspell の lock を作り直す手順 (README) の npm install が作る
 /tools/_cspell/node_modules/
