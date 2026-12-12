@@ -153,6 +153,7 @@ Dependabot が更新するのは `.github/workflows/` 配下だけです。`.git
 - [ ] public の場合は `LICENSE` (MIT) を置き、README のライセンス欄で第三者の素材 (ロゴ・画像など) を対象外と明記する ([slide](https://github.com/tamachi-go/slide#ライセンス) や下記を参照)。画像だけを置く [assets](https://github.com/tamachi-go/assets#ライセンス) は例外で MIT ではなく、tamachi.go の改変部分は CC0 1.0 (Go Gopher のデザインは CC BY 4.0) です。
 - [ ] public の場合は Settings → Actions → General → Approval for running fork pull request workflows from contributors を Require approval for all external contributors にし、fork からの PR のワークフロー実行に承認を求める。
 - [ ] About の Description・Topics を設定する (public では必須、Website は任意)。
+- [ ] public の場合は org のプロフィール ([profile/README.md](./profile/README.md)) の「プロジェクト」の表に足す。
 
 ### private から public にするとき
 
@@ -163,6 +164,7 @@ Dependabot が更新するのは `.github/workflows/` 配下だけです。`.git
 - [ ] 上の手順で `main` のルールセットを作る (private の間は作れません)。
 - [ ] fork からの PR のワークフロー実行の承認を上の手順で設定する。
 - [ ] 上の手順で `LICENSE` を置き、About の Description・Topics を設定する。
+- [ ] org のプロフィール ([profile/README.md](./profile/README.md)) の「プロジェクト」の表に足す。
 
 ## ライセンス
 

@@ -50,14 +50,24 @@ Gopherのためになる内容であれば、golangに限らず何でも歓迎�
 
 ## 🎤 活動実績
 
-| 回  | 日付       | URL                                                            |
-| --- | ---------- | -------------------------------------------------------------- |
-| #1  | 2026-08-20 | [tamachi.go #1](https://tamachi-go.connpass.com/event/400310/) |
-| #2  | 2026-10-20 | [tamachi.go #2](https://tamachi-go.connpass.com/event/406969/) |
+| 回・種別 | 日付       | URL                                                            |
+| -------- | ---------- | -------------------------------------------------------------- |
+| #1       | 2026-08-20 | [tamachi.go #1](https://tamachi-go.connpass.com/event/400310/) |
+| #2       | 2026-10-20 | [tamachi.go #2](https://tamachi-go.connpass.com/event/406969/) |
+| 共同開催 | 2026-12-12 | [Go Connect Day](https://gotalk.connpass.com/event/408262/)    |
 
 過去のイベント一覧はconnpassの[開催イベント一覧](https://tamachi-go.connpass.com/event/)と[YouTubeの動画](https://www.youtube.com/channel/UC-oj_2xHaT6QtWzmzq9eoDA)からご覧いただけます。
 
 また過去の運営でのスライドは[こちら](https://tamachi-go.github.io/slide/)。
+
+## 🛠️ プロジェクト
+
+| リポジトリ                                             | 内容                                                                                                                                               |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [kandogo](https://github.com/tamachi-go/kandogo)       | TinyGo で熱燗をつける湯煎マシン（燗銅壺）<br>Go Connect Day で発表: [スライド](https://speakerdeck.com/rymiyamoto/20261212-go-connect-day-kandogo) |
+| [printgocco](https://github.com/tamachi-go/printgocco) | connpass の参加者一覧ページから名刺を作る Chrome 拡張                                                                                              |
+| [slide](https://github.com/tamachi-go/slide)           | [運営のスライド](https://tamachi-go.github.io/slide/)                                                                                              |
+| [assets](https://github.com/tamachi-go/assets)         | ロゴ・マスコット画像                                                                                                                               |
 
 ## 🛡️ 行動規範・アンチハラスメントポリシー
 
