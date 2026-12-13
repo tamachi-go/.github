@@ -13,6 +13,8 @@ permissions:
 jobs:
   cspell-consumers:
     runs-on: ubuntu-latest
+    # 見張りの対象をすべて見ても 30 秒ほどなので、checkout や npm ci が止まったときに既定の 360 分まで必須チェックを待たせない
+    timeout-minutes: 15
     steps:
       # PR の base と比べるのに履歴が要る
       - uses: actions/checkout@v7.0.1
