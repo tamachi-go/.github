@@ -43,4 +43,5 @@
 - [ ] 上の手順で `main` のルールセットを作る (private の間は作れません)。
 - [ ] fork からの PR のワークフロー実行の承認を上の手順で設定する。
 - [ ] 上の手順で `LICENSE` を置き、About の Description・Topics を設定する。
+- [ ] tamachi-go/.github の [cspell-consumers.yml](../.github/workflows/cspell-consumers.yml) の一覧に足す (public にした後に足します。private の間は読めず、必須チェックの `cspell-consumers` が落ちます)。
 - [ ] org のプロフィール ([profile/README.md](../profile/README.md)) の「プロジェクト」の表に足す。
