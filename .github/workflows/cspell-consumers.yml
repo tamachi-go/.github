@@ -66,6 +66,12 @@ jobs:
           repository: tamachi-go/printgocco
           path: consumers/printgocco
           persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/kandogo
+          path: consumers/kandogo
+          persist-credentials: false
 
       # Renovate の PR は SPELL_SHA だけを上げるので、各リポジトリにコミットされている (古いかもしれない) tools/spell.sh で PR の版を流す
       - name: slide を PR の版で見る
@@ -99,6 +105,21 @@ jobs:
       - name: printgocco を PR の版で見る
         if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         working-directory: consumers/printgocco
+        run: |
+          if [ ! -f tools/spell.sh ]; then
+            echo "tools/spell.sh がまだないので、PR のものを置きます"
+            mkdir -p tools
+            cp "$GITHUB_WORKSPACE/tools/spell.sh" tools/spell.sh
+          fi
+          if grep -q SPELL_SHA mise.toml && ! grep -qE 'SPELL_SHA[[:space:]]*=[[:space:]]*"[0-9a-f]{40}"' mise.toml; then
+            echo "::error::mise.toml の SPELL_SHA が Renovate の拾える書き方 (SPELL_SHA = \"<40 桁の sha>\") ではありません"
+            exit 1
+          fi
+          bash tools/spell.sh
+      # kandogo の lefthook と CI は make spell から mise run spell を呼ぶが、make と kandogo の mise のツール (go など) に頼らないよう、ここでもほかと同じく tools/spell.sh を直接流す
+      - name: kandogo を PR の版で見る
+        if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
+        working-directory: consumers/kandogo
         run: |
           if [ ! -f tools/spell.sh ]; then
             echo "tools/spell.sh がまだないので、PR のものを置きます"

@@ -35,7 +35,7 @@ cSpell の版 (`tools/_cspell` の `package.json`・`package-lock.json`) と調�
   ```
 
 - `lefthook.yml` は tamachi-go/.github のものをそのまま使います。
-- ワークフローをテンプレートのままにせず、spell を流す step を自分で書くとき (expense の複数行の `run` など) は、その step に `env` で `GH_TOKEN: ${{ github.token }}` を渡します。`tools/spell.sh` が GitHub Actions で `SPELL_SHA` が tamachi-go/.github の `main` にあるかを確かめるのに使い、渡さないと落ちます。
+- ワークフローをテンプレートのままにせず、spell を流す step を自分で書くとき (expense の複数行の `run` や kandogo の `make spell` など) は、その step に `env` で `GH_TOKEN: ${{ github.token }}` を渡します。`tools/spell.sh` が GitHub Actions で `SPELL_SHA` が tamachi-go/.github の `main` にあるかを確かめるのに使い、渡さないと落ちます。
 - 次の 2 ファイルをリポジトリ直下に置きます。
 
 `cspell.config.yaml`
@@ -65,10 +65,10 @@ tamachi
 
 cSpell の版は Renovate の npm manager がこのリポジトリの `tools/_cspell` で (共通設定の待ち期間 7 日を過ぎてから) 上げます。`main` に入ると、Renovate が各リポジトリに `SPELL_SHA` を上げる PR を (待ち期間なしで、曜日も選ばずに) 出し、そのリポジトリの CI がすべて通ったら自動でマージします。各リポジトリではそれを取り込んだ後の最初の `mise run spell` で新しい版を取ってきます。各リポジトリで cSpell の版を手で揃える箇所はありません。`main` の先頭が変わるたびに (README や docs だけの変更でも) 各リポジトリに PR が来ます。Renovate は lock を作り直すとき npm に `--before` を渡すので、間接依存も公開から 7 日たった版になります (待ち期間なしで出すセキュリティ修正と、既存の lock に新しすぎる版があって `--before` が失敗したときの `--before` なしの再試行を除く)。手元で lock を作り直すときは `tools/_cspell` の `node_modules` と `package-lock.json` を両方消してから `cd tools/_cspell && mise exec -- npm install --ignore-scripts --no-audit --no-fund --min-release-age=7` を実行してください (`node_modules` が残っていると作り直しません。できた `node_modules` は `.gitignore` で無視します。`--min-release-age` は npm 11.10.0 から。mise の Node.js に付く npm で使えます)。
 
-[cspell-consumers.yml](../.github/workflows/cspell-consumers.yml) (ジョブ名 `cspell-consumers`) は PR のたびに起動し、`tools/_cspell`・`tools/spell.sh`・`mise.toml`・このワークフローが変わっていれば、public の slide・assets・printgocco の `main` を checkout して、PR の版でそれぞれの全体を見ます。取ってくるのは各リポジトリにコミットされている `tools/spell.sh` (まだなければ PR のもの) で、Renovate の PR が `SPELL_SHA` だけを変えたときと同じ組み合わせです。`mise.toml` に `SPELL_SHA` があれば、Renovate が拾える書き方かも見ます。これから写す PR の `tools/spell.sh` でも、空のキャッシュから取ってくるところを試します。変わっていなければすぐ成功で終わるので、必須チェックにしています。誤字が出たら、先にそのリポジトリで直すか `project-words.txt` に足します。
+[cspell-consumers.yml](../.github/workflows/cspell-consumers.yml) (ジョブ名 `cspell-consumers`) は PR のたびに起動し、`tools/_cspell`・`tools/spell.sh`・`mise.toml`・このワークフローが変わっていれば、public の slide・assets・printgocco・kandogo の `main` を checkout して、PR の版でそれぞれの全体を見ます。取ってくるのは各リポジトリにコミットされている `tools/spell.sh` (まだなければ PR のもの) で、Renovate の PR が `SPELL_SHA` だけを変えたときと同じ組み合わせです。`mise.toml` に `SPELL_SHA` があれば、Renovate が拾える書き方かも見ます。これから写す PR の `tools/spell.sh` でも、空のキャッシュから取ってくるところを試します。変わっていなければすぐ成功で終わるので、必須チェックにしています。誤字が出たら、先にそのリポジトリで直すか `project-words.txt` に足します。
 
-- private の docs・expense はここから読めません。Renovate の PR でそれぞれの cSpell ワークフローが落ちると、自動でマージされずに残るので、そのリポジトリで直してから通します。
-- kandogo は自分の Makefile で cSpell を流しており、この形を使わないので対象外です (`mise.toml` に `SPELL_SHA` がないので、Renovate も PR を出しません)。
+- private の docs・expense はここから読めません。Renovate の PR でそれぞれの cSpell ワークフローが落ちると、自動でマージされずに残るので、そのリポジトリで直してから通します。見張りの対象のリポジトリを private にしたら、そのリポジトリの checkout と step をこのワークフローから外します (このリポジトリの `GITHUB_TOKEN` では private のリポジトリを読めず、必須チェックの `cspell-consumers` が落ちてマージできなくなるため)。
+- kandogo は `tools/spell.sh` と `mise.toml` の `[tasks.spell]` の `SPELL_SHA` はほかと同じ形ですが、`lefthook.yml` とワークフローは独自で、lefthook と CI は `make spell` を流し、`make spell` が `mise run spell` を呼びます。ここでは `make` や kandogo の mise のツール (go など) に頼らず、ほかのリポジトリと同じく `bash tools/spell.sh` を直接流します。
 - 見張りの CI はこのリポジトリの `mise.toml` の node で流すので、cSpell の更新が各リポジトリの node より新しい版を要求しても気づけません (各リポジトリの Renovate の PR で落ちます)。
 - 各リポジトリの `tools/spell.sh` は写したときのままで、Renovate は `SPELL_SHA` だけを上げるので、`run.sh`・`spell.sh`・`clean.sh` は古い `tools/spell.sh` から呼ばれても動くようにします (入口が渡す引数、cwd (各リポジトリの `tools/`)、`SPELL_CACHE_DIR` だけに頼り、新しく渡すものに頼るときは、それがなくても動くようにします)。古い sha の `clean.sh` も、それを使うリポジトリ・worktree から共有のキャッシュで流れ続けるので、キャッシュの置き方を変えるときは、古い `clean.sh` が新しい置き方のものを消さないようにします。今の `clean.sh` は、ディレクトリを指す `<sha>` の symlink を指す先の時刻で古いと決めて symlink だけを消すので、将来 `<sha>` を symlink で公開するなら、入口が指す先の時刻を進め、指す先の片付けも別に用意します。
 - `tools/spell.sh` を変えたときは、各リポジトリの `tools/spell.sh` に手で写します。
