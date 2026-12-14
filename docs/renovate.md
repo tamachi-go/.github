@@ -28,11 +28,11 @@ GitHub Actions (`uses:` と `.github/workflows/actions.lock`) の更新は各リ
 - 自動でマージしないものは各リポジトリの `renovate.json` で `automerge: false` にします (kandogo のファームウェアに入る依存と picotool、expense の Go モジュールと Go 本体など)。共通設定の規則より後に並ぶので、そちらが勝ちます
 - 脆弱性の修正は `vulnerabilityAlerts` で `automerge: false` にしています。Renovate は `vulnerabilityAlerts` の設定をほかの `packageRules` より優先して当てるので、patch の修正でも自動ではマージしません。7 日たっても自動のマージには切り替わりません (今の版が影響する範囲にある間は `vulnerabilityAlerts` の規則が当たり続けます)
 - Dependabot の PR (GitHub Actions の更新) は自動でマージしません。Actions の更新は人が見ます
-- 自動でマージされたツールは、人が見ないまま手元に入ります。lefthook はどのリポジトリでも CI で動かず、pull したあとの最初のコミットで手元で動きます。待ち期間は GitHub のリリースの `publishedAt` で数え、配布する側が過去の日時にできないので、乗っ取りが 7 日見つからない場合だけを受け入れています
+- 自動でマージされたツールは、人が見ないまま手元に入ります。lefthook はどのリポジトリでも CI で動かず、pull したあとの最初のコミットで手元で動きます。lefthook の待ち期間は GitHub のリリースの `publishedAt` で数え、配布する側が過去の日時にできないので、lefthook は乗っ取りが 7 日見つからない場合だけを受け入れています
 
 ## 残った PR の見分け方と、人が見るときに確かめること
 
-自分の docs で依存の更新の見方を書いていないリポジトリ (printgocco・assets・docs) はこれに従います。
+このリポジトリと、自分の docs で依存の更新の見方を書いていないリポジトリ (printgocco・assets・docs) はこれに従います。
 
 - Renovate の PR は本文の `**Automerge**:` の行で分けます
   - `Enabled.` で、チェックが流れている途中か、すべて通ってから 6 時間ほどたっていないもの: 自動でマージされる見込みなので待ちます (Renovate はおよそ 4 時間ごとに動き、作成からマージまで 5 時間ほどかかることがあります)
