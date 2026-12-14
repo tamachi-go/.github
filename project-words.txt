@@ -12,3 +12,5 @@ shfmt
 printgocco
 Tera
 ETARGET
+picotool
+automerged
