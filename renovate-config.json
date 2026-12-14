@@ -62,7 +62,7 @@
       "minimumReleaseAge": null
     },
     {
-      "description": "Node.js は 10 日待つ。node-version データソース (mise.toml の node と .node-version のどちらもこれで引く) は https://nodejs.org/dist/index.json の date (リリースのコミットの日) を公開日にするが、配布はそれより遅れることがあり、v26.15.0 は date が 2026-12-07、配布物の Last-Modified が 2026-12-09 で、7 日の待ちが実質 5 日になった。",
+      "description": "Node.js は 10 日待つ。node-version データソース (mise.toml の node と .node-version のどちらもこれで引く) は https://nodejs.org/dist/index.json の date を公開日にするが、これは配布ディレクトリの一番古いファイルの日付 (nodejs-dist-indexer の dirDate) で、セキュリティリリースなどでは実際の配布より 2 日ほど早い。v26.15.0 は date が 2026-12-07、配布物の Last-Modified が 2026-12-09 で、7 日の待ちが実質 5 日になった。10 日は LTS の版を前提にしている (2023 年以降の LTS では date から配布まで最大約 2 日、LTS でない v20.6.0 では約 10 日)。",
       "matchDatasources": ["node-version"],
       "minimumReleaseAge": "10 days"
     },
