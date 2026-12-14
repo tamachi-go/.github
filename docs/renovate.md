@@ -9,3 +9,20 @@
 ```
 
 GitHub Actions (`uses:` と `.github/workflows/actions.lock`) の更新は各リポジトリの Dependabot が担当し、それ以外を Renovate が担当します。例外として、`jdx/mise-action` の `with: version` (mise 本体の版) は Dependabot が上げないので、このプリセットで Renovate に上げさせています (`.github/workflows/` と `workflow-templates/` の両方)。このリポジトリ自体も `renovate.json` でこのプリセットを読み込み、`mise.toml` のツール、`tools/_cspell` の cSpell (`package.json` と `package-lock.json`)、mise-action の `with: version` を Renovate で更新しています。各リポジトリの `mise.toml` の `SPELL_SHA` (cSpell を取ってくるこのリポジトリのコミット) も、このプリセットが上げて自動でマージします ([cSpell のワークフローテンプレート](./cspell.md#cspell-のワークフローテンプレート) を参照)。
+
+## 待ち期間と自動でマージする更新
+
+| 更新                                              | 待ち期間 | 自動でマージするか                        |
+| ------------------------------------------------- | -------- | ----------------------------------------- |
+| 下の行以外                                        | 7 日     | patch だけする (各リポジトリの除外を除く) |
+| Node.js (`mise.toml` の `node`・`.node-version`)  | 10 日    | patch だけする                            |
+| 同じタグの digest 更新 (ベースイメージの再ビルド) | 待たない | しない                                    |
+| `SPELL_SHA`                                       | 待たない | する                                      |
+| 脆弱性の修正 (`security` ラベル)                  | 待たない | しない (勧告を人が見る)                   |
+
+- 待ち期間はリリースから数え、過ぎるまでブランチも PR も作りません (`internalChecksFilter: strict`)。各リポジトリの `renovate.json` で変えているもの (Go モジュールの major を 14 日にするなど) は、そのリポジトリの docs にあります
+- Node.js は `node-version` データソースが `https://nodejs.org/dist/index.json` の `date` (リリースのコミットの日) を公開日にしますが、配布はそれより遅れることがあります。v26.15.0 は `date` が 2026-12-07、配布物の `Last-Modified` が 2026-12-09 で、7 日の待ちが実質 5 日になったので、10 日にしています。`mise.toml` の `node` (mise マネージャ) と `.node-version` (それを読むマネージャ) はどちらもこのデータソースを使います
+- patch の PR は、ブランチのチェックがすべて通れば Renovate が自動でマージします。GitHub の auto-merge は使いません (`platformAutomerge: false`)。どのリポジトリも auto-merge を許可しておらず、private のリポジトリは必須チェックを設定できないためで、Renovate が必須でないチェックも含めてすべて通るのを待ってからマージします。チェックが落ちたり終わらなかったりした PR は開いたまま残るので、人が見ます
+- グループの PR は、入っている更新がすべて patch で、どれも自動でマージする対象のときだけ自動でマージします。minor が 1 つでも混ざると、グループの PR ごと人が見ます (Renovate はグループのブランチの `automerge` を、入っている更新すべての `automerge` がそろったときだけ有効にします)
+- 自動でマージしないものは各リポジトリの `renovate.json` で `automerge: false` にします (kandogo のファームウェアに入る依存など)。共通設定の規則より後に並ぶので、そちらが勝ちます
+- 脆弱性の修正は `vulnerabilityAlerts` で `automerge: false` にしています。Renovate は `vulnerabilityAlerts` の設定をほかの `packageRules` より優先して当てるので、patch の修正でも自動ではマージしません

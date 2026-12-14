@@ -18,7 +18,8 @@
     "enabled": true,
     "labels": ["dependencies", "security"],
     "minimumReleaseAge": null,
-    "schedule": ["at any time"]
+    "schedule": ["at any time"],
+    "automerge": false
   },
   "customManagers": [
     {
@@ -59,6 +60,17 @@
       "description": "同じタグの digest 更新 (ベースイメージの再ビルド) は待たずに出す。",
       "matchUpdateTypes": ["digest", "pinDigest"],
       "minimumReleaseAge": null
+    },
+    {
+      "description": "Node.js は 10 日待つ。node-version データソース (mise.toml の node と .node-version のどちらもこれで引く) は https://nodejs.org/dist/index.json の date (リリースのコミットの日) を公開日にするが、配布はそれより遅れることがあり、v26.15.0 は date が 2026-12-07、配布物の Last-Modified が 2026-12-09 で、7 日の待ちが実質 5 日になった。",
+      "matchDatasources": ["node-version"],
+      "minimumReleaseAge": "10 days"
+    },
+    {
+      "description": "patch の更新は、待ち期間のあとで PR を作り、ブランチのチェックがすべて通れば自動でマージする。グループの PR は、入っている更新がすべてこの規則に当たるとき (すべて patch で、どれも各リポジトリの除外に当たらないとき) だけ自動でマージされる。脆弱性の修正は待たずに出て勧告を人が見るので、上の vulnerabilityAlerts で自動でマージしない。マージは GitHub の auto-merge に任せず Renovate が自分でし、必須チェックに限らずブランチのチェックがすべて通るまで待たせる。どのリポジトリも GitHub の auto-merge を許可しておらず、private のリポジトリは必須チェックを設定できないため。各リポジトリで自動でマージしないものは、その renovate.json で automerge を false にする。",
+      "matchUpdateTypes": ["patch"],
+      "automerge": true,
+      "platformAutomerge": false
     },
     {
       "description": "SPELL_SHA は待たずに上げて自動でマージする。git-refs はリリース日時を返さないので、上の digest の規則がなく待ち期間が残っていると永久に保留される。ここでも待ち期間を外し、digest の規則が変わっても保留されないようにする (cspell の版の 7 日待ちは .github の tools/_cspell の npm の更新で済んでいる)。packageRules が上の schedule に重なる仕組みで、この依存だけ曜日を外す。マージは GitHub の auto-merge に任せず Renovate が自分でし、ブランチのチェックがすべて通るまで待たせる。private のリポジトリは必須チェックを設定できず、GitHub の auto-merge ではチェックの結果を待たずにマージされうるため。",
