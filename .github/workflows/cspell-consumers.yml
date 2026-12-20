@@ -37,7 +37,7 @@ jobs:
       - uses: jdx/mise-action@v5.6.0
         if: steps.changes.outputs.relevant == 'true'
         with:
-          version: 2026.11.15
+          version: 2026.12.7
       # 使う側のディレクトリでは mise がそのリポジトリの設定 (.node-version など) を読むので、node のパスをここで決めて渡す
       # 各リポジトリの mise.toml の SPELL_SHA の代わりに、PR の版 (checkout したマージコミット) をここから取ってこさせる
       - name: node のパスと PR の版を決める
