@@ -1,7 +1,7 @@
 # 開発ツールのバージョンはここで一元管理する (Renovate の mise manager が更新する)
 [tools]
 lefthook = "2.3.3"
-node = "26.13.1" # tools/_cspell の npm ci と cspell
+node = "26.15.0" # tools/_cspell の npm ci と cspell
 
 # cspell の版は tools/_cspell の package.json と package-lock.json で固定する (Renovate の npm manager が更新する)
 # 各リポジトリは tools/spell.sh で、自分の mise.toml の SPELL_SHA に固定したこのリポジトリのコミットの tools/_cspell を取ってきて使う。ここは PR の変更を自分の CI で試せるよう、作業ツリーのものを直接呼ぶ
