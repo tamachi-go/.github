@@ -34,7 +34,7 @@ jobs:
             echo "relevant=false" >>"$GITHUB_OUTPUT"
           fi
       # 使う側の mise.toml には頼らず、このリポジトリの mise.toml の node を使う
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
         if: steps.changes.outputs.relevant == 'true'
         with:
           version: 2026.12.7
