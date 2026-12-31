@@ -9,6 +9,8 @@ workflows:
     '.github/workflows/cspell.yml':
         - 'actions/checkout@v7.0.1'
         - 'jdx/mise-action@v5.7.0'
+    '.github/workflows/template-actions.yml':
+        - 'actions/checkout@v7.0.1'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
