@@ -3,7 +3,8 @@
 #
 # workflow-templates/ の uses: の版が、.github/workflows/ で使っている同じ action の版と揃っているかを見る
 # Dependabot は .github/workflows/ の uses: しか上げず、workflow-templates/ は手で揃えるため (docs/cspell.md)
-# YAML は行ごとに読む。{ uses: ... } や値が次の行にあるものなど、読めない書き方は見落とさずにエラーにする
+# YAML は行ごとに読む。uses: を含むのに版を読めない行 ({ uses: ... } や値が次の行にあるものなど) は、run: の中や行末コメントでもエラーにする
+# 1 行に uses: と続けて書かないキー (? uses や "\u0075ses") は見つけられない
 
 set -eu -o pipefail
 # UTF-8 のロケールでは、不正なバイトを含む行が正規表現に一致せず見落とすため
@@ -19,7 +20,8 @@ error() {
 }
 
 uses_re="^[[:space:]]*(-[[:space:]]+)*[\"']?uses[\"']?[[:space:]]*:([[:space:]]+(.*))?\$"
-flow_re="^[^#]*[{,][[:space:]]*[\"']?uses[\"']?[[:space:]]*:"
+comment_re='^[[:space:]]*#'
+loose_re="(^|[^[:alnum:]_-])uses[\"']?[[:space:]]*:"
 double_re='^"([^"]*)"[[:space:]]*([[:space:]]#.*)?$'
 single_re="^'([^']*)'[[:space:]]*([[:space:]]#.*)?\$"
 plain_re="^([^[:space:]\"'#][^[:space:]]*)[[:space:]]*([[:space:]]#.*)?\$"
@@ -51,7 +53,7 @@ read_refs() {
 					ref_version+=("${BASH_REMATCH[2]}")
 					continue
 				fi
-			elif ! [[ $line =~ $flow_re ]]; then
+			elif [[ $line =~ $comment_re ]] || ! [[ $line =~ $loose_re ]]; then
 				continue
 			fi
 			error "$file:$number: uses: の版を読めません。uses: <action>@<版> の形で 1 行に書いてください"

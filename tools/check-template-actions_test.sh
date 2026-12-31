@@ -45,7 +45,7 @@ check '.github/workflows/ の複数のファイルで同じ版' 0 "$(ok 1)" $w "
 check 'ローカル action は見ない' 0 "$(ok 1)" $w "$base"$'- uses: ./x\n' $t $'- uses: ./y\n- uses: "./z"\n- uses: o/a@v1.2.0\n'
 check 'コメントアウトした行は見ない' 0 "$(ok 1)" $w "$base"$'# - uses: o/a@v9\n' $t $'# - uses: o/a@v9\n  #uses: o/a\n  # - { uses: o/a@v9 }\n- uses: o/a@v1.2.0\n'
 check 'with: version は見ない' 0 "$(ok 1)" $w "$base"$'    with:\n      version: 2\n' $t $'- uses: o/a@v1.2.0\n  with:\n    version: 1\n'
-check 'uses で終わる別のキーは見ない' 0 "$(ok 1)" $w "$base" $t $'- uses: o/a@v1.2.0\n  reuses: o/a@v9\n'
+check 'uses を含む別のキーは見ない' 0 "$(ok 1)" $w "$base" $t $'- uses: o/a@v1.2.0\n  reuses: o/a@v9\n  my-uses: o/a@v9\n  my_uses: o/a@v9\n  uses-my: o/a@v9\n'
 
 # ずれは書き方によらず見つける
 while IFS= read -r line; do
@@ -98,7 +98,11 @@ done <<'LINES'
 - uses: o/a@v1.2.0 x
 - { uses: o/a@v1.2.0 }
 - { name: x, "uses": o/a@v1.2.0 }
+- { name: "Build #1", uses: o/a@v1.1.0 }
+steps: [uses: o/a@v1.1.0]
+- &x uses: o/a@v1.1.0
 LINES
+check '版を読めない: BOM' 1 "$t:1: $unreadable" $w "$base" $t $'\xef\xbb\xbf- uses: o/a@v1.1.0\n- uses: o/a@v1.2.0\n'
 
 if [ "$failed" -ne 0 ]; then
 	echo "$count 件のうち $failed 件が失敗しました" >&2
