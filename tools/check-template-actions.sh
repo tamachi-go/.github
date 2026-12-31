@@ -2,7 +2,7 @@
 # Usage: tools/check-template-actions.sh [<root>]
 #
 # workflow-templates/ の uses: の版が、.github/workflows/ で使っている同じ action の版と揃っているかを見る
-# Dependabot は .github/workflows/ の uses: しか上げず、workflow-templates/ は手で揃えるため (docs/cspell.md)
+# 手で片方だけ変えたときや、Dependabot が片方しか上げなかったときに見つけるため (docs/cspell.md)
 # YAML は行ごとに読む。uses: を含むのに版を読めない行 ({ uses: ... } や値が次の行にあるものなど) は、run: の中や行末コメントでもエラーにする
 # 1 行に uses: と続けて書かないキー (? uses や "\u0075ses") は見つけられない
 

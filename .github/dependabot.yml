@@ -1,8 +1,16 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /workflow-templates
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    # まとめないと .github/workflows/ と workflow-templates/ が別々の PR になり、どちらも版のずれの検査 (tools/check-template-actions.sh) で落ちるため
+    groups:
+      actions:
+        patterns:
+          - "*"
+        group-by: dependency-name
