@@ -1,0 +1,40 @@
+name: Template actions
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/**'
+      - 'workflow-templates/**'
+      - 'tools/check-template-actions*.sh'
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'workflow-templates/**'
+      - 'tools/check-template-actions*.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check template action versions
+    runs-on: ubuntu-latest
+    # 数秒で終わるので、checkout が止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tools/check-template-actions.sh
+  test:
+    name: Test the checker
+    runs-on: ubuntu-latest
+    # check と同じ理由
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tools/check-template-actions_test.sh

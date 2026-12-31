@@ -87,4 +87,4 @@ cSpell の設定 (`cspell.config.yaml` など) の `import` で読み込む設�
 
 手元の `tools/spell.sh` はこの確かめをしないので、手元では PR を取り込む前の `SPELL_SHA` の変更に気をつけてください。
 
-Dependabot が更新するのは `.github/workflows/` 配下だけです。`.github/workflows/cspell.yml` の Actions が更新されたら、`workflow-templates/cspell.yml` も同じバージョンに手動で揃えてください。mise-action の `with: version` は Renovate が `.github/workflows/` と `workflow-templates/` を一緒に上げます。
+Dependabot が更新するのは `.github/workflows/` 配下だけです。`workflow-templates/` の Actions は手で同じ版に揃えます。ずれていると [template-actions.yml](../.github/workflows/template-actions.yml) の検査 (`tools/check-template-actions.sh`) が落ちます。Dependabot の PR で落ちたら、その PR のブランチに `workflow-templates/` の版を揃えるコミットを足してください。mise-action の `with: version` は Renovate が `.github/workflows/` と `workflow-templates/` を一緒に上げます。
