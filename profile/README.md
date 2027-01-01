@@ -62,12 +62,13 @@ Gopherのためになる内容であれば、golangに限らず何でも歓迎�
 
 ## 🛠️ プロジェクト
 
-| リポジトリ                                             | 内容                                                                                                                                               |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [kandogo](https://github.com/tamachi-go/kandogo)       | TinyGo で熱燗をつける湯煎マシン（燗銅壺）<br>Go Connect Day で発表: [スライド](https://speakerdeck.com/rymiyamoto/20261212-go-connect-day-kandogo) |
-| [printgocco](https://github.com/tamachi-go/printgocco) | connpass の参加者一覧ページから名刺を作る Chrome 拡張                                                                                              |
-| [slide](https://github.com/tamachi-go/slide)           | [運営のスライド](https://tamachi-go.github.io/slide/)                                                                                              |
-| [assets](https://github.com/tamachi-go/assets)         | ロゴ・マスコット画像                                                                                                                               |
+| リポジトリ                                                                     | 内容                                                                                                                                               |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [kandogo](https://github.com/tamachi-go/kandogo)                               | TinyGo で熱燗をつける湯煎マシン（燗銅壺）<br>Go Connect Day で発表: [スライド](https://speakerdeck.com/rymiyamoto/20261212-go-connect-day-kandogo) |
+| [tinygo-packages-driver](https://github.com/tamachi-go/tinygo-packages-driver) | golangci-lint で TinyGo のコードを解析するためのドライバー                                                                                         |
+| [printgocco](https://github.com/tamachi-go/printgocco)                         | connpass の参加者一覧ページから名刺を作る Chrome 拡張                                                                                              |
+| [slide](https://github.com/tamachi-go/slide)                                   | [運営のスライド](https://tamachi-go.github.io/slide/)                                                                                              |
+| [assets](https://github.com/tamachi-go/assets)                                 | ロゴ・マスコット画像                                                                                                                               |
 
 ## 🛡️ 行動規範・アンチハラスメントポリシー
 

@@ -74,6 +74,12 @@ jobs:
           repository: tamachi-go/kandogo
           path: consumers/kandogo
           persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/tinygo-packages-driver
+          path: consumers/tinygo-packages-driver
+          persist-credentials: false
 
       # Renovate の PR は SPELL_SHA だけを上げるので、各リポジトリにコミットされている (古いかもしれない) tools/spell.sh で PR の版を流す
       - name: slide を PR の版で見る
@@ -122,6 +128,20 @@ jobs:
       - name: kandogo を PR の版で見る
         if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         working-directory: consumers/kandogo
+        run: |
+          if [ ! -f tools/spell.sh ]; then
+            echo "tools/spell.sh がまだないので、PR のものを置きます"
+            mkdir -p tools
+            cp "$GITHUB_WORKSPACE/tools/spell.sh" tools/spell.sh
+          fi
+          if grep -q SPELL_SHA mise.toml && ! grep -qE 'SPELL_SHA[[:space:]]*=[[:space:]]*"[0-9a-f]{40}"' mise.toml; then
+            echo "::error::mise.toml の SPELL_SHA が Renovate の拾える書き方 (SPELL_SHA = \"<40 桁の sha>\") ではありません"
+            exit 1
+          fi
+          bash tools/spell.sh
+      - name: tinygo-packages-driver を PR の版で見る
+        if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
+        working-directory: consumers/tinygo-packages-driver
         run: |
           if [ ! -f tools/spell.sh ]; then
             echo "tools/spell.sh がまだないので、PR のものを置きます"

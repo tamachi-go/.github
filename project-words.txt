@@ -14,3 +14,5 @@ Tera
 ETARGET
 picotool
 automerged
+golangci
+tinygo
