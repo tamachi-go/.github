@@ -100,7 +100,6 @@ test('文字の範囲がかかる行', async (t) => {
 const a = (length) => 'あ'.repeat(length);
 const over = `${a(101)}\n`;
 const length = 'sentence-length';
-const redundant = 'ja-no-redundant-expression';
 
 // 期待する指摘 (want) は「行 ルール」の形で書く
 const textCases = [
@@ -126,14 +125,20 @@ const textCases = [
   { text: `| 表 |\n| --- |\n| ${a(101)} |`, want: [] },
   { text: `> ${a(101)}`, want: [] },
   { text: '`'.concat('x'.repeat(100), '`だ'), want: [`1 ${length}`] },
-  { text: '設定を変更することができる。', want: [`1 ${redundant}`] },
-  // 続きの行の字下げや、原文と長さが違う書き方があっても、行がずれない
+  // 原文の字下げ・絵文字・文字参照・太字などで、行がずれない
   ...[
-    '- 一。\n  二。\n  三。\n  設定を行う。', '1. 一。\n   二。\n   三。\n   設定を行う。', '- 一\n  - 二。\n    三。\n    設定を行う。', '一。\n      二。\n\t三。\n   設定を行う。',
-    '- 一 **二\n  三**\n  四\n  **設定を行う**', '&amp;&lt;&copy;&#x1f600;\n\\*\\*。\n三。\n設定を行う。', '- 一 `a\n  b`。\n  三。\n  設定を行う。', '- 一。  \n  二。<br>\n  三。\n  設定を行う。',
-  ].map((text) => ({ text, want: [`4 ${redundant}`] })),
-  { text: '- 一。\n  二。\n  三。\n  テストを流す。', want: ['4 prh'] },
-  { text: `- 一。\n  二。\n  三。\n  ${a(101)}`, want: [`4 ${length}`] },
+    (x) => `- 一。\n  二。\n  三。\n  ${x}`,
+    (x) => `1. 一。\n   二。\n   三。\n   ${x}`,
+    (x) => `- 一\n  - 二。\n    三。\n    ${x}`,
+    (x) => `🎉 完了。😀 短い。\n✅ 済み。\n🚀 速い。\n${x}`,
+    (x) => `\`x\` は &lt;name&gt; です。\n&amp;&#x1f600;\\*。\n三。\n${x}`,
+    (x) => `- **設定の手順。\n  短い**です。\n  三。\n  ${x}`,
+    (x) => `- 一 \`a\n  b\`。<br>\n  三。  \n  ${x}`,
+  ].flatMap((text) => [
+    { text: text('設定を行う。'), want: ['4 prh'] },
+    { text: text('**新しい版**を使う。'), want: ['4 prh'] },
+    { text: text(`${a(101)}。`), want: [`4 ${length}`] },
+  ]),
   { text: '> 一。\n> 設定を行う。', want: [] },
   { text: '\ufeffテストを流す。', want: ['1 prh'] },
   { text: '`v1` は新しい版\n\n次の段落', want: ['1 prh'] },
@@ -168,6 +173,13 @@ const textCases = [
     'lint が拾う', 'lint が拾う<br>', '検査で拾えないこと', 'この不具合はテストでは拾えない', '誤りは lint が拾う', '誤りは lint が拾います。', 'テストで拾えない', 'cSpell は拾わない'].map((text) => ({ text, want: ['1 prh'] })),
   ...['ゴミを拾う', 'テストではマイクが拾う', 'テストでノイズを拾う', '環境変数を拾わない', '検査が終わる。誤字を拾う', 'CI で環境変数を拾う', 'CI は .env を拾う',
     'テストで使う値を設定から拾う', 'テストで使うフィクスチャを拾う', 'テストで拾う値', 'テストで拾う `PORT`', 'テストで拾う**値**', '人が誤字を拾う'].map((text) => ({ text, want: [] })),
+  // 冗長な「〜を行う」
+  ...[
+    '対応を行う', '確認を行い、次に進む', '設定を行った', '検証を行って', '変更を行わない', '実行を行える', '確認を行おう', '設定を行います', '対応を行えば', '動作確認を行う', '- 注意・退場等の対応を行うことがあります',
+  ].map((text) => ({ text, want: ['1 prh'] })),
+  ...[
+    '設定を行ごとに読む', '変更を行単位で見る', '確認を行の先頭に書く', '設定を行に分ける', '対応する', '作業を行う', '対応が行われる', '行を変更する',
+  ].map((text) => ({ text, want: [] })),
   // 既知のリスク
   { text: '前からある危険', want: ['1 prh'] },
   { text: '前からある機能の危険', want: [] },
@@ -190,7 +202,7 @@ test('文章ごとの指摘', async (t) => {
   await t.test('辞書のどの語にも指摘する例がある', () => {
     const expected = [...readFileSync(join(here, 'prh.yml'), 'utf8').matchAll(/expected: (.+)/g)].map(([, word]) => word);
     const { stdout } = spawnSync('bash', [join(here, 'run.sh'), '--all'], { cwd: repo.root, env, encoding: 'utf8' });
-    assert.deepEqual(expected.filter((word) => !stdout.includes(`=> ${word} `)), []);
+    assert.deepEqual(expected.filter((word) => !stdout.includes(`=> ${word.replace('$1', '対応')} `)), []);
   });
 });
 
@@ -216,7 +228,6 @@ const modeCases = [
   },
   ...[
     { rule: length, before: `短い\n${a(50)}`, after: `${a(60)}\n${a(50)}`, lines: '1-2' },
-    { rule: redundant, before: '急いで\n設定を行う', after: '落ち着いて\n設定を行う', lines: '2' },
     { rule: 'prh', before: 'まずお湯\nを流す', after: 'まず `make test`\nを流す', lines: '2' },
     { rule: 'prh', before: '安定\n版を使う', after: '安定した\n版を使う', lines: '2' },
   ].map(({ rule, before, after, lines }) => ({
@@ -226,19 +237,28 @@ const modeCases = [
     want: [`a.md:${lines} ${rule}`],
   })),
   ...[
-    { title: '変えた行の指摘を出す', before: '短い。', third: '三。', want: [`a.md:4 ${redundant}`] },
-    { title: '変えていない次の行の指摘は出さない', before: '設定を行う。', third: '変えた。', want: [] },
-  ].flatMap(({ title, before, third, want }) =>
-    [['- ', '  '], ['- 親\n\n  1. ', '     ']].map(([first, rest]) => {
-      const text = (...lines) => `${first}${lines.join(`\n${rest}`)}\n`;
-      const shifted = want.map((line) => line.replace('4', String(3 + first.split('\n').length)));
-      return {
-        name: `字下げした続きの行で、${title} (${rest.length} 文字)`,
-        base: { 'a.md': text('一。', '二。', '三。', before) },
-        change: (r) => r.write('a.md', text('一。', '二。', third, '設定を行う。')),
-        want: shifted,
-      };
-    }),
+    { name: '字下げ', text: (x, y) => `- 一。\n  二。\n  ${x}\n  ${y}\n` },
+    { name: '絵文字', text: (x, y) => `🎉 完了。😀 短い。\n✅ 済み。\n${x}\n${y}\n` },
+    { name: '文字参照', text: (x, y) => `\`x\` は &lt;name&gt; です。\n二。\n${x}\n${y}\n` },
+    { name: '太字', text: (x, y) => `- **設定の手順。\n  短い**です。\n  ${x}\n  ${y}\n` },
+  ].flatMap(({ name, text }) =>
+    [
+      { rule: 'prh', bad: '設定を行う。' },
+      { rule: length, bad: `${a(101)}。` },
+    ].flatMap(({ rule, bad }) => [
+      {
+        name: `${name}があっても、変えた行の ${rule} を出す`,
+        base: { 'a.md': text('三。', '短い。') },
+        change: (r) => r.write('a.md', text('三。', bad)),
+        want: [`a.md:4 ${rule}`],
+      },
+      {
+        name: `${name}があっても、変えていない次の行の ${rule} は出さない`,
+        base: { 'a.md': text('三。', bad) },
+        change: (r) => r.write('a.md', text('変えた。', bad)),
+        want: [],
+      },
+    ]),
   ),
   {
     name: '同じ段落の別の文は出さない',
