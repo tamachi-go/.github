@@ -22,3 +22,5 @@ textconv
 noprefix
 PATHSPECS
 shellcheck
+icase
+esac
