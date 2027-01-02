@@ -14,6 +14,7 @@
   - public: org の構成「tamachi-go default」が新規 public リポジトリに自動で適用されます (Dependabot alerts・secret scanning・push protection・Private vulnerability reporting)。
   - private: GitHub Advanced Security ベースの org 構成を使えないため、Settings → Code security で Dependabot alerts を手動で ON にします。Dependabot security updates は OFF のままにします (修正 PR は Renovate が出すため)。
 - [ ] [cSpell のワークフローテンプレート](./cspell.md#cspell-のワークフローテンプレート) から `.github/workflows/cspell.yml` を追加し、`tools/spell.sh`・`mise.toml`・`lefthook.yml`・`cspell.config.yaml`・`project-words.txt` を置く。public の場合は、tamachi-go/.github の [cspell-consumers.yml](../.github/workflows/cspell-consumers.yml) の一覧にも足す。`gh actions-lock` (初回のみ `gh extension install github/gh-actions-lock`) で `.github/workflows/actions.lock` を生成してコミット (lock は実行時に強制されるので、無いとワークフローが失敗します)。
+- [ ] 日本語の Markdown を置く場合は、[textlint の検査](./textlint.md#ほかのリポジトリで使う) を入れる。`.github/workflows/prose.yml` と `tools/prose.sh` を置き、`mise.toml` と `lefthook.yml` に足します。
 - [ ] `.github/dependabot.yml` で GitHub Actions だけを更新対象にする。
 
   ```yaml

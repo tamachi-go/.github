@@ -1205,6 +1205,27 @@ exec '${real}' "$@"
     want: /npm error/,
   },
   {
+    name: 'npm ci の失敗のあと、一時ディレクトリも消せない',
+    setup(r) {
+      const bin = join(r.root, 'bin')
+      mkdirSync(bin)
+      writeFileSync(join(bin, 'rm'), '#!/bin/sh\necho "偽物の rm の失敗" >&2\nexit 1\n', {
+        mode: 0o755,
+      })
+      return {
+        env: {
+          PATH: `${bin}:${env.PATH}`,
+          PROSE_CACHE_DIR: join(r.root, 'cache'),
+          npm_config_cache: join(r.root, 'npm'),
+          npm_config_registry: 'http://127.0.0.1:9',
+          npm_config_fetch_retries: '0',
+        },
+      }
+    },
+    args: ['--all'],
+    want: /npm error[^]*偽物の rm の失敗/,
+  },
+  {
     name: 'HOME がない',
     setup: () => ({
       env: { HOME: undefined, XDG_CACHE_HOME: undefined, PROSE_CACHE_DIR: undefined },
@@ -1240,7 +1261,12 @@ test('検査できないときは止める', async t => {
 })
 
 test('設定・辞書・スクリプトが壊れているときは止める', async t => {
-  const cases: { name: string; file: string; text: string | undefined; want: RegExp }[] = [
+  const cases: {
+    name: string
+    file: string
+    text: string | ((source: string) => string) | undefined
+    want: RegExp
+  }[] = [
     {
       name: '設定のルールを読み込めない',
       file: '.textlintrc.json',
@@ -1286,19 +1312,55 @@ test('設定・辞書・スクリプトが壊れているときは止める', as
       text: 'enum A {}\n',
       want: /lint\.ts/,
     },
+    {
+      name: 'ルールの処理が例外を投げる',
+      file: 'lint.ts',
+      text: source =>
+        source.replace('const collect = (node: TextBlock) => {', "$&\nthrow new Error('boom')"),
+      want: /boom/,
+    },
   ]
   const repo = newRepo()
   repo.write('a.md', '短い\n')
   repo.git('add', '-A')
+  // PROSE_SHA だけを上げる PR と同じく、変更した Markdown がない
+  const unchanged = newRepo()
+  unchanged.commit()
   for (const [i, { name, file, text, want }] of cases.entries()) {
     await t.test(name, () => {
       const copy = join(work, `copy-${i}`)
       cpSync(here, copy, { recursive: true, filter: path => !path.endsWith('node_modules') })
-      if (text === undefined) rmSync(join(copy, file))
-      else writeFileSync(join(copy, file), text)
-      const { status, stderr } = prose(repo.root, ['--all'], {}, copy)
-      assert.equal(status, 2, stderr)
-      assert.match(stderr, want)
+      const path = join(copy, file)
+      if (text === undefined) rmSync(path)
+      else {
+        const source = readFileSync(path, 'utf8')
+        const broken = typeof text === 'string' ? text : text(source)
+        assert.notEqual(broken, source)
+        writeFileSync(path, broken)
+      }
+      for (const { root, args } of [
+        { root: repo.root, args: ['--all'] },
+        { root: unchanged.root, args: [] },
+        { root: unchanged.root, args: ['--all'] },
+      ]) {
+        const { status, stderr } = prose(root, args, {}, copy)
+        assert.equal(status, 2, stderr)
+        assert.match(stderr, want)
+      }
+    })
+  }
+  await t.test('0 件の --staged では、辞書を読まない', () => {
+    const copy = join(work, 'copy-staged')
+    cpSync(here, copy, { recursive: true, filter: path => !path.endsWith('node_modules') })
+    rmSync(join(copy, 'prh.yml'))
+    const { status, stderr } = prose(unchanged.root, ['--staged'], {}, copy)
+    assert.equal(status, 0, stderr)
+  })
+  for (const args of [[], ['--all'], ['--staged']]) {
+    await t.test(`0 件で、壊れていない (${args[0] ?? '引数なし'})`, () => {
+      const { status, stdout, stderr } = prose(unchanged.root, args)
+      assert.equal(status, 0, stderr)
+      assert.equal(stdout, 'prose: 0 ファイルを検査し、指摘は 0 件です\n')
     })
   }
 })

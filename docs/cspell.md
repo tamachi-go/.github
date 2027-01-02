@@ -34,7 +34,17 @@ cSpell の版 (`tools/_cspell` の `package.json`・`package-lock.json`) と調�
   env = { SPELL_SHA = "<tamachi-go/.github のコミットの 40 桁の sha>" }
   ```
 
-- `lefthook.yml` は tamachi-go/.github のものをそのまま使います。
+- `lefthook.yml` を次の内容で置きます。このリポジトリの `lefthook.yml` には専用のフックがあるので、写しません。textlint の検査も入れるときは、`commands` に `prose` を足します ([docs/textlint.md](./textlint.md#置くもの))。
+
+  ```yaml
+  # PATH 上の別の lefthook ではなく、mise.toml で固定したバージョンでフックを動かす
+  lefthook: mise exec -- lefthook
+
+  pre-commit:
+    commands:
+      cspell:
+        run: mise run spell -- {staged_files}
+  ```
 - ワークフローをテンプレートのままにせず、spell を流す step を自分で書くとき (expense の複数行の `run` や kandogo の `make spell` など) は、その step に `env` で `GH_TOKEN: ${{ github.token }}` を渡します。`tools/spell.sh` が GitHub Actions で `SPELL_SHA` が tamachi-go/.github の `main` にあるかを確かめるのに使い、渡さないと落ちます。
 - 次の 2 ファイルをリポジトリ直下に置きます。
 
