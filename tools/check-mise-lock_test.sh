@@ -21,8 +21,9 @@ case "$*" in
 '-C '*' lock')
 	[ -f "$2/mise.toml" ] || exit 9
 	for dir in "$MISE_CACHE_DIR" "$MISE_DATA_DIR" "$MISE_STATE_DIR" "$MISE_CONFIG_DIR"; do
-		[ ! -e "$dir" ] || exit 9
+		[ "${dir%/*}" = "${2%/*}" ] && [ ! -e "$dir" ] || exit 9
 	done
+	printf '%s' "${2%/*}" >"$FAKE_WORK"
 	printf '%s' "$FAKE_BODY" >>"$2/mise.lock"
 	exit "$FAKE_LOCK"
 	;;
@@ -33,20 +34,21 @@ chmod +x "$work/bin/mise"
 
 # check <名前> <終了コード> <出力に含む文字列> <mise.lock> <作り直した中身> [<変数>=<値>]...
 check() {
-	local name=$1 want_status=$2 want=$3 lock=$4 body=$5 root got status=0
+	local name=$1 want_status=$2 want=$3 lock=$4 body=$5 root got left status=0
 	shift 5
 	count=$((count + 1))
 	root=$work/$count
-	mkdir -p "$root/repo" "$root/tmp"
+	mkdir -p "$root/repo"
 	: >"$root/repo/mise.toml"
 	printf '%s' "$lock" >"$root/repo/mise.lock"
-	got=$(env PATH="$work/bin:$PATH" TMPDIR="$root/tmp" FAKE_BODY="$body" FAKE_CHECK=0 FAKE_LOCK=0 FAKE_NEW_CHECK=0 "$@" \
+	got=$(env PATH="$work/bin:$PATH" FAKE_WORK="$root/work" FAKE_BODY="$body" FAKE_CHECK=0 FAKE_LOCK=0 FAKE_NEW_CHECK=0 "$@" \
 		"$BASH" "$script" "$root/repo" 2>&1) || status=$?
 	if [ "$status" -ne "$want_status" ] || [[ $got != *"$want"* ]]; then
 		failed=$((failed + 1))
 		printf 'FAIL: %s\n--- 期待 (終了コード %s)\n%s\n--- 実際 (終了コード %s)\n%s\n' "$name" "$want_status" "$want" "$status" "$got" >&2
 	fi
-	if [ "$(cat "$root/repo/mise.lock" && echo .)" != "$lock." ] || [ -n "$(ls -A "$root/tmp")" ]; then
+	left=$(cat "$root/work" 2>/dev/null) || left=
+	if [ "$(cat "$root/repo/mise.lock" && echo .)" != "$lock." ] || [ -e "$left" ]; then
 		failed=$((failed + 1))
 		printf 'FAIL: %s: mise.lock を書き換えたか、一時ファイルを残しました\n' "$name" >&2
 	fi
