@@ -8,7 +8,7 @@ pre-commit:
       run: mise run spell -- {staged_files}
     prose:
       run: mise run prose -- --staged
-    # ts-* は、変わったファイルだけでなく tools/_textlint 全体を見る。依存は mise の ts:deps が先に入れる
+    # ts-lint・ts-typecheck・ts-fmt-check は、変わったファイルだけでなく tools/_textlint 全体を見る。ts-* の依存は mise の ts:deps が先に入れる
     ts-lint:
       root: tools/_textlint/
       glob:
