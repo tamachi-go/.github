@@ -31,3 +31,7 @@ oxfmtrc
 NOSYSTEM
 unmatch
 norc
+urandom
+gsub
+RSTART
+RLENGTH

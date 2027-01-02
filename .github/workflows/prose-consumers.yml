@@ -1,0 +1,85 @@
+name: Prose consumers
+
+# 辞書やルールを変える PR で、public の各リポジトリの main の文章全体に増える指摘を summary に出し、マージの前に誤検知に気づけるようにする
+# 各リポジトリの検査は変えた行しか見ないので、増えても落とさない。private のリポジトリは読めないので手元で比べる (docs/textlint.md)
+# あとで必須チェックにできるよう、paths で絞らずに毎回起動し、関係するファイルが変わっていなければすぐ成功で終わる
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  prose-consumers:
+    name: Compare prose findings
+    runs-on: ubuntu-latest
+    # npm ci などが止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 15
+    steps:
+      # PR の base と比べるのに履歴が要る
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check for relevant changes
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: >-
+          bash tools/relevant-changes.sh "$BASE"
+          tools/_textlint tools/compare-prose.sh tools/relevant-changes.sh .github/workflows/prose-consumers.yml
+          >>"$GITHUB_OUTPUT"
+      - uses: jdx/mise-action@v5.7.0
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          version: 2026.12.14
+      # 検査するのは文章だけで、各リポジトリのコードや設定は実行しない
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/slide
+          path: consumers/slide
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/assets
+          path: consumers/assets
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/printgocco
+          path: consumers/printgocco
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/kandogo
+          path: consumers/kandogo
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/tinygo-packages-driver
+          path: consumers/tinygo-packages-driver
+          persist-credentials: false
+      - if: steps.changes.outputs.relevant == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: >-
+          bash tools/compare-prose.sh "$BASE"
+          consumers/slide consumers/assets consumers/printgocco consumers/kandogo consumers/tinygo-packages-driver
+  test:
+    name: Test the prose comparison and check consumer lists
+    runs-on: ubuntu-latest
+    # 数秒で終わるので、checkout が止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tools/compare-prose_test.sh
+      - run: bash tools/check-consumers_test.sh
+      # このワークフローだけでなく、同じ一覧を持つワークフローをすべて比べる
+      - run: bash tools/check-consumers.sh
