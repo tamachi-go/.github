@@ -35,18 +35,23 @@ const languages: Language[] = [
   { name: 'Python', extensions: ['.py', '.pyi'], tools: ['ruff check', 'ruff format'] },
 ]
 
-const unchecked = new Set(
-  [
-    // プログラムではない
-    '.png .jpg .jpeg .gif .svg .webp .ico .pdf .clip .stl',
-    '.md .txt .csv .json .jsonc .yml .yaml .toml .lock .mod .sum .example',
-    'LICENSE CODEOWNERS .gitattributes .gitmodules .gitkeep .git-blame-ignore-revs',
-    '.gitignore .dockerignore .npmignore .prettierignore .eslintignore',
-    '.editorconfig .npmrc .shellcheckrc',
-    '.tool-versions .node-version .nvmrc .python-version',
-    // どのリポジトリにも lint を入れていない
-    '.html .css .sql Makefile Dockerfile .dockerfile',
-  ].flatMap(names => names.split(' ')),
+const words = (...lines: string[]) => new Set(lines.flatMap(line => line.split(' ')))
+
+const uncheckedExtensions = words(
+  // プログラムではない
+  '.png .jpg .jpeg .gif .svg .webp .ico .pdf .clip .stl',
+  '.md .txt .csv .json .jsonc .yml .yaml .toml .lock .mod .sum .example',
+  // どのリポジトリにも lint を入れていない
+  '.html .css .sql .dockerfile',
+)
+const uncheckedNames = words(
+  // プログラムではない
+  'LICENSE CODEOWNERS .gitattributes .gitmodules .gitkeep .git-blame-ignore-revs',
+  '.gitignore .dockerignore .npmignore .prettierignore .eslintignore',
+  '.editorconfig .npmrc .shellcheckrc',
+  '.tool-versions .node-version .nvmrc .python-version',
+  // どのリポジトリにも lint を入れていない
+  'Makefile Dockerfile',
 )
 
 // .github から写したもので、lint は .github で検査している
@@ -61,5 +66,9 @@ export function classify(path: string): Language | 'javascript' | 'unchecked' | 
   if (copied.includes(path)) return 'unchecked'
   if (isWorkflow(path)) return workflow
   const language = languages.find(({ extensions }) => extensions.includes(extension))
-  return language ?? (unchecked.has(extension || basename(path)) ? 'unchecked' : 'unknown')
+  if (language) return language
+  const unchecked = extension
+    ? uncheckedExtensions.has(extension)
+    : uncheckedNames.has(basename(path))
+  return unchecked ? 'unchecked' : 'unknown'
 }
