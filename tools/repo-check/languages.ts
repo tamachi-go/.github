@@ -46,7 +46,8 @@ const unchecked = new Set(
   ].flatMap(names => names.split(' ')),
 )
 
-// .github から写したもので、lint は .github で、ずれは copied-scripts.yml で検査している
+// .github から写したもので、lint は .github で検査している
+// ずれは、public のリポジトリなら copied-scripts.yml で検査し、private なら手元で見る (docs/textlint.md)
 const copied = ['tools/spell.sh', 'tools/prose.sh']
 
 export const isWorkflow = (path: string) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)

@@ -5,7 +5,7 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 ## 落とすもの
 
 - JavaScript のファイル (`.js`・`.mjs`・`.cjs`・`.jsx`)。Node.js で動かすスクリプトは TypeScript で書きます。
-- 使っている言語に必要な道具が、CI (`.github/workflows`) かフック (`lefthook.yml`) から呼ばれていない。
+- 使っている言語に必要な道具の呼び忘れ。CI (`.github/workflows`) とフック (`lefthook.yml`) の両方から呼びます。片方でも呼ばれていなければ落とします。
 - `.github/workflows` の `name:` と `run-name:` に、ASCII 以外の文字がある。
 - 当てはまらなくなった例外と、理由のない例外。
 
@@ -40,16 +40,21 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 
 コマンドは実行せず、`run:` の文字列を読みます。`make`・`pnpm run`・`npm run`・`mise run` は、リポジトリ直下の `Makefile`・`package.json`・`mise.toml` の中までたどります。
 
-次の呼び方は読めず、呼んでいても落とします。読める形に書き直すか、例外にしてください。
+次のような呼び方は読めず、呼んでいても落とします。読める形に書き直すか、例外にしてください。ここに挙げるのは代表例です。
 
-- シェルスクリプト・`sh -c`・`find -exec`・ほかの action の中からの呼び出し
+- シェルスクリプト・`sh -c`・ヒアドキュメント・`find -exec`・`xargs -I {}`・ほかの action の中からの呼び出し
 - Makefile の変数に入れた道具の名前 (`$(LINT) run` など)
-- 引数のない `make` と、`make -C` などで使う別の `Makefile`
+- 引数のない `make` と、`make -C` や `make -f` で使う別の `Makefile`
+- `run` を省いた `mise lint` と、`pnpm --filter <名前> lint`
 - `{ run: ... }` のように 1 行にまとめた YAML と、`[tasks]` の下に `名前 = "コマンド"` と書いた mise のタスク
 
 次の誤りは検出しません。
 
-- 一部のファイルや条件でだけ道具を呼んでいる。オプション・`if:`・`paths`・`glob` は見ません。
+- 一部のファイルや条件でだけ道具を呼んでいる。オプション・`if:`・`on:`・`paths`・`glob` は見ません。`workflow_dispatch` だけのワークフローも、CI から呼んでいるとみなします。
+- 道具が失敗しても無視している (`|| true`・`continue-on-error: true`)。
+- 実行されない場所に書いている。`exit 0` の後ろ、呼ばれない関数、`make -n`、lefthook の `skip: true`、Git のフックでない名前の下の `run:` などです。
+- `working-directory:` や `cd` で移った先で `make`・`pnpm run`・`mise run` を使っている。リポジトリ直下のファイルにある同じ名前のものを読みます。
+- `case` のパターンに道具の名前がある。`shellcheck)` は除きますが、`shellcheck | shfmt)` や `(shellcheck)` は呼び出しとみなします。
 - matrix の値のうち、別の変数に入るものが目標の名前と同じになっている。目標が変数なら、ワークフロー内の matrix の値をすべて当てはめるためです。
 
 ## 各リポジトリへの入れ方
@@ -84,13 +89,28 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 
 2. `gh actions-lock` を実行し、`.github/workflows/actions.lock` もコミットします。
 
-`<タグ>` には、このリポジトリの `v1.0.0` の形のタグを書きます。新しいタグを付けると、Dependabot が `uses:` と `actions.lock` を一緒に上げます。ブランチで指定すると上がりません。
+`<タグ>` には、[検査を変えるとき](#検査を変えるとき) の手順で付けたタグを書きます。
 
 手元では、調べるリポジトリの中で次を実行します。
 
 ```sh
 mise exec -- node <このリポジトリの clone のパス>/tools/repo-check/check.ts
 ```
+
+## 検査を変えるとき
+
+`tools/repo-check` を変えるたびに、このリポジトリに新しいタグを付けます。Dependabot は、新しいタグが付くと各リポジトリの `uses:` と `actions.lock` を一緒に上げる PR を出します。ブランチを指定した `uses:` は上げません。
+
+1. 変更をマージし、`main` の CI が通るのを待ちます。
+2. マージしたコミットにタグを付けます。最初のタグは `v1.0.0` とし、以後は番号を上げます。
+
+   ```sh
+   git fetch origin main
+   git tag <タグ> <マージしたコミット>
+   git push origin <タグ>
+   ```
+
+急ぐときは Dependabot を待ちません。使う側のリポジトリで `uses:` を新しいタグに書き換え、`gh actions-lock` で `actions.lock` を直します。
 
 ## このリポジトリでの使い方
 
