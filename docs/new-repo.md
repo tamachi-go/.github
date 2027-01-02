@@ -15,6 +15,7 @@
   - private: GitHub Advanced Security ベースの org 構成を使えないため、Settings → Code security で Dependabot alerts を手動で ON にします。Dependabot security updates は OFF のままにします (修正 PR は Renovate が出すため)。
 - [ ] [cSpell のワークフローテンプレート](./cspell.md#cspell-のワークフローテンプレート) から `.github/workflows/cspell.yml` を追加し、`tools/spell.sh`・`mise.toml`・`lefthook.yml`・`cspell.config.yaml`・`project-words.txt` を置く。public の場合は、tamachi-go/.github の [cspell-consumers.yml](../.github/workflows/cspell-consumers.yml) と、同じ一覧を持つほかのワークフローにも足す。足し忘れたワークフローがあれば、tamachi-go/.github の CI が落ちます。`gh actions-lock` (初回のみ `gh extension install github/gh-actions-lock`) で `.github/workflows/actions.lock` を生成してコミット (lock は実行時に強制されるので、無いとワークフローが失敗します)。
 - [ ] 日本語の Markdown を置く場合は、[textlint の検査](./textlint.md#ほかのリポジトリで使う) を入れる。`.github/workflows/prose.yml` と `tools/prose.sh` を置き、`mise.toml` と `lefthook.yml` に足します。
+- [ ] [リポジトリの検査](./repo-check.md#各リポジトリへの入れ方) を入れる。JavaScript の混入と、lint・formatter の入れ忘れを CI で検出します。
 - [ ] `.github/dependabot.yml` で GitHub Actions だけを更新対象にする。
 
   ```yaml
