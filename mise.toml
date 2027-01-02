@@ -21,9 +21,22 @@ run = "bash tools/_textlint/run.sh"
 [tasks."ts:deps"]
 hide = true
 dir = "tools/_textlint"
-run = "npm ci --include=dev --ignore-scripts --no-audit --no-fund"
+# 同時に実行すると、npm ci が成功しても一部が欠けることがある。欠けたら .package-lock.json を消し、次の実行で入れ直させる
+run = '''
+{
+  npm ci --include=dev --ignore-scripts --no-audit --no-fund &&
+    npm ls --all >/dev/null &&
+    node_modules/.bin/oxlint --version >/dev/null &&
+    node_modules/.bin/oxfmt --version >/dev/null &&
+    node_modules/.bin/tsc --version >/dev/null
+} || {
+  rm -f node_modules/.package-lock.json
+  echo "ts:deps: 依存を入れられませんでした。実行し直してください" >&2
+  exit 1
+}
+'''
 sources = ["package.json", "package-lock.json"]
-outputs = ["node_modules/.package-lock.json"]
+outputs = ["node_modules/.package-lock.json", "node_modules/.bin/oxlint", "node_modules/.bin/oxfmt", "node_modules/.bin/tsc"]
 
 [tasks."ts:lint"]
 description = "tools/_textlint の TypeScript を oxlint で検査する"
