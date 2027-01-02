@@ -8,10 +8,12 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import {
   calledCommands,
+  parseJson,
   readMakefile,
   readMiseToml,
   readPackageJson,
   readYaml,
+  toMap,
   type Runners,
 } from './commands.ts'
 import { classify, isWorkflow, type Tool, tools } from './languages.ts'
@@ -69,7 +71,7 @@ function toolFindings(files: string[], read: (path: string) => string): Finding[
 
   const runners: Runners = {
     make: readMakefile(read('Makefile')),
-    script: readPackageJson(read('package.json')),
+    script: readPackageJson('package.json', read('package.json')),
     task: readMiseToml(read('mise.toml')),
   }
   const called = (path: string) => {
@@ -127,10 +129,10 @@ function nameFindings(files: string[], read: (path: string) => string): Finding[
 }
 
 function applyExceptions(findings: Finding[], config: string): Finding[] {
-  const exceptions: unknown = JSON.parse(config || '{}')
-  if (typeof exceptions !== 'object' || exceptions === null || Array.isArray(exceptions))
-    throw new Error(`${configPath} は {"対象": "理由"} の形で書いてください`)
-  const reasons = new Map<string, unknown>(Object.entries(exceptions))
+  const reasons = toMap(
+    parseJson(configPath, config),
+    `${configPath} は {"対象": "理由"} の形で書いてください`,
+  )
   const targets = new Set(findings.map(({ target }) => target))
   return [
     ...findings.filter(({ target }) => target === undefined || !reasons.has(target)),
@@ -159,6 +161,8 @@ function print(message: string): void {
 function main(): number {
   process.chdir(git('rev-parse', '--show-toplevel').replace(/\n$/, ''))
   const files = trackedFiles()
+  // checkout を忘れたときなどに、何も見ないまま成功させない
+  if (files.length === 0) throw new Error('追跡しているファイルがありません')
   const read = (path: string) =>
     files.includes(path) && existsSync(path) ? readFileSync(path, 'utf8') : ''
   const findings = applyExceptions(

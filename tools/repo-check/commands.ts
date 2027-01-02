@@ -63,8 +63,30 @@ export function readMakefile(text: string): Map<string, string> {
   return targets
 }
 
-export function readPackageJson(text: string): Map<string, string> {
-  return new Map(Object.entries<string>(JSON.parse(text || '{}').scripts ?? {}))
+export function parseJson(path: string, text: string): unknown {
+  try {
+    return JSON.parse(text || '{}')
+  } catch (error) {
+    throw new Error(
+      `${path}: JSON として読めません: ${error instanceof Error ? error.message : error}`,
+    )
+  }
+}
+
+export function toMap(value: unknown, message: string): Map<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error(message)
+  return new Map(Object.entries(value))
+}
+
+export function readPackageJson(path: string, text: string): Map<string, string> {
+  const root = toMap(parseJson(path, text), `${path}: オブジェクトではありません`)
+  const message = `${path}: scripts は {"名前": "コマンド"} の形で書いてください`
+  const scripts = new Map<string, string>()
+  for (const [name, command] of toMap(root.get('scripts') ?? {}, message)) {
+    if (typeof command !== 'string') throw new Error(message)
+    scripts.set(name, command)
+  }
+  return scripts
 }
 
 const tomlString = String.raw`'''[\s\S]*?'''|"""[\s\S]*?"""|'[^'\n]*'|"(?:\\.|[^"\\\n])*"`

@@ -414,12 +414,30 @@ test('シンボリックリンクは見ない', () => {
   assert.deepEqual(check({ 'a.md': '' }, {}, { 'a.js': 'a.md' }).lines, [])
 })
 
-test('検査できないときは 2 で終わる', async t => {
-  for (const text of ['{', '[]', 'null', '"x"'])
-    await t.test(text, () => {
-      const { status, stdout } = check({ '.github/repo-check.json': text })
+test('検査できないときは、理由を出して 2 で終わる', async t => {
+  const config = '.github/repo-check.json'
+  const cases: { files: Files; want: string }[] = [
+    { files: {}, want: '追跡しているファイルがありません' },
+    { files: { [config]: '{' }, want: `${config}: JSON として読めません: ` },
+    ...['[]', 'null', '"x"'].map(text => ({
+      files: { [config]: text },
+      want: `${config} は {"対象": "理由"} の形`,
+    })),
+    { files: { 'package.json': '{' }, want: 'package.json: JSON として読めません: ' },
+    ...['[]', 'null', '"x"'].map(text => ({
+      files: { 'package.json': text },
+      want: 'package.json: オブジェクトではありません',
+    })),
+    ...['[]', '"x"', '{ "a": 1 }', '{ "a": null }'].map(scripts => ({
+      files: { 'package.json': `{ "scripts": ${scripts} }` },
+      want: 'package.json: scripts は {"名前": "コマンド"} の形',
+    })),
+  ]
+  for (const { files, want } of cases)
+    await t.test(JSON.stringify(files), () => {
+      const { status, stdout } = check(files)
       assert.equal(status, 2)
-      assert.match(stdout, /^repo-check: 検査できません: /)
+      assert.ok(stdout.startsWith(`repo-check: 検査できません: ${want}`), stdout)
     })
 })
 
