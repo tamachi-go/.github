@@ -1,0 +1,85 @@
+name: Copied scripts
+
+# public の各リポジトリに写した tools/spell.sh・tools/prose.sh が、このリポジトリのものとずれていないかを見る。private のリポジトリは読めないので手元で見る (docs/textlint.md)
+# 元を変える PR では必ずずれるので、PR では警告だけにし、main では週 1 回見て、写し忘れがあれば落とす
+# PR では paths で絞らずに毎回起動し、関係するファイルが変わっていなければすぐ成功で終わる
+on:
+  pull_request:
+  # 公開リポジトリで 60 日活動がないと GitHub が schedule を無効にする (止まっていないかの見方は docs/textlint.md)
+  # 00 分ちょうどは GitHub の schedule が混んで遅れたり飛ばされたりしやすいので、分をずらす (月曜 00:23 UTC = 09:23 JST)
+  schedule:
+    - cron: '23 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copied-scripts:
+    name: Check copied scripts
+    runs-on: ubuntu-latest
+    # checkout が止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 15
+    steps:
+      # PR の base と比べるのに履歴が要る
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check for relevant changes
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "relevant=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bash tools/relevant-changes.sh "$BASE" \
+            tools/spell.sh tools/prose.sh tools/check-copied-scripts.sh tools/relevant-changes.sh .github/workflows/copied-scripts.yml \
+            >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/slide
+          path: consumers/slide
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/assets
+          path: consumers/assets
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/printgocco
+          path: consumers/printgocco
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/kandogo
+          path: consumers/kandogo
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          repository: tamachi-go/tinygo-packages-driver
+          path: consumers/tinygo-packages-driver
+          persist-credentials: false
+      - if: steps.changes.outputs.relevant == 'true'
+        run: >-
+          bash tools/check-copied-scripts.sh ${{ github.event_name == 'pull_request' && '--warn' || '' }}
+          consumers/slide consumers/assets consumers/printgocco consumers/kandogo consumers/tinygo-packages-driver
+  test:
+    name: Test the copied script checker
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    # 数秒で終わるので、checkout が止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tools/check-copied-scripts_test.sh
