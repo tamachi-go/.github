@@ -27,10 +27,10 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           files=$(git diff --name-only "$BASE" HEAD)
-          if grep -qE '^(tools/_cspell/|tools/spell\.sh$|mise\.toml$|\.github/workflows/cspell-consumers\.yml$)' <<<"$files"; then
+          if grep -qE '^(tools/_cspell/|tools/spell\.sh$|mise\.(toml|lock)$|\.github/workflows/cspell-consumers\.yml$)' <<<"$files"; then
             echo "relevant=true" >>"$GITHUB_OUTPUT"
           else
-            echo "tools/_cspell・tools/spell.sh・mise.toml・このワークフローは変わっていないので、見ずに終わります"
+            echo "tools/_cspell・tools/spell.sh・mise.toml・mise.lock・このワークフローは変わっていないので、見ずに終わります"
             echo "relevant=false" >>"$GITHUB_OUTPUT"
           fi
       # 使う側の mise.toml には頼らず、このリポジトリの mise.toml の node を使う

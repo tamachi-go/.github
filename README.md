@@ -17,12 +17,14 @@ orgsの情報と、org の各リポジトリで共有する設定をまとめる
 
 コミット時に [lefthook](https://github.com/evilmartians/lefthook) でステージしたファイルに cSpell をかけます。lefthook も CI の `cSpell` ワークフローも [mise](https://mise.jdx.dev) のタスク `mise run spell` で同じ cSpell を動かします。lefthook と Node.js のバージョンは `mise.toml` に、cSpell の版は `tools/_cspell` の `package.json` と `package-lock.json` (間接依存まで) に固定しています。Docker は不要です。
 
-clone 後に一度だけ次を実行してください。
+clone 後に一度だけ次を実行してください。mise は 2026.11.15 以降が必要です。
 
 ```sh
 mise install                   # lefthook・Node.js・shellcheck・shfmt・actionlint を入れる
 mise exec -- lefthook install  # Git フックを設定
 ```
+
+`mise.toml` のツールの配布元とチェックサムは `mise.lock` に固定しています。`mise.toml` のツールのバージョンを手で変えたら、`mise lock` を実行して `mise.lock` も一緒にコミットします。Renovate の PR では、Renovate が両方を更新します。
 
 `mise run spell` は Git と bash を使います。リポジトリ全体を見るときは `mise run spell`、ファイルを指定するときは `mise run spell -- <files>` をリポジトリ直下で実行します (ファイルはリポジトリ直下からのパスで渡します)。見るファイル・作業ツリーとの関係・キャッシュの場所と壊れたときは [docs/cspell.md](./docs/cspell.md#mise-run-spell-の動き) にあります。
 
