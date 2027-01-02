@@ -484,7 +484,7 @@ const errorCases = [
       r.write('file', '');
       return { env: { PROSE_CACHE_DIR: join(r.root, 'file') } };
     },
-    want: /file/,
+    want: /^prose: .*\/repo-[^/]+\/file にキャッシュを作れません$/m,
   },
 ];
 

@@ -15,7 +15,10 @@ trap 'rm -rf "$tmp"; exit 2' EXIT
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 cache=${PROSE_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/tamachi-go/textlint}
-mkdir -p "$cache/deps/.tmp"
+if ! mkdir -p "$cache/deps/.tmp"; then
+	echo "prose: $cache にキャッシュを作れません" >&2
+	exit 1
+fi
 cache=$(CDPATH='' cd -- "$cache" && pwd)
 deps_dir=$cache/deps
 key=$(cat "$here/package.json" "$here/package-lock.json" | git hash-object --stdin)
