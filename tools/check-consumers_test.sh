@@ -58,6 +58,15 @@ check 'checkout だけに足した' 1 "$(no_use x.yml b)" x.yml "$(workflow 'a b
 check '引数だけに足した' 1 "$(no_checkout x.yml b)" x.yml "$(workflow a 'a b')"
 check 'コメントアウトした checkout と引数は数えない' 1 "$(no_checkout y.yml b)"$'\n'"$(no_use y.yml b)" \
 	x.yml "$(workflow 'a b' 'a b')" y.yml "$a"$'\n    # repository: tamachi-go/b\n    # consumers/b'
+unreadable() { echo ".github/workflows/$1: リポジトリの名前を読めません。変数を使わずに書いてください: $2"; }
+# shellcheck disable=SC2016 # ワークフローの式
+matrix='${{ matrix.repo }}'
+check 'flow mapping の名前' 0 "$ok" x.yml "$a" y.yml $'with: {repository: tamachi-go/a, path: x}\nwith: {repository: "tamachi-go/a"}\nrun: consumers/a'
+check '名前が変数' 1 "$(unreadable y.yml:3 "repository: tamachi-go/$matrix")" x.yml "$a" y.yml $'steps:\n  with:\n    repository: tamachi-go/'"$matrix"$'\n    path: consumers/a'
+check '名前が引用符の中の変数' 1 "$(unreadable x.yml:1 "repository: \"tamachi-go/$matrix\"")" x.yml "repository: \"tamachi-go/$matrix\""
+check '名前の途中から変数' 1 "$(unreadable x.yml:1 "repository: tamachi-go/a-$matrix")" x.yml "repository: tamachi-go/a-$matrix"
+check '名前がない' 1 "$(unreadable x.yml:1 'repository: tamachi-go/')" x.yml 'repository: tamachi-go/'
+check 'コメントアウトした変数の名前は見ない' 0 "$ok" x.yml "$a"$'\n    # repository: tamachi-go/'"$matrix"
 check '一覧を持つワークフローがない' 1 "$none" x.yml 'steps:'
 check 'ワークフローがない' 1 "$none"
 

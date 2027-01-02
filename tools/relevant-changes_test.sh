@@ -20,6 +20,9 @@ echo 1 >"$work/base/mise.toml"
 echo 1 >"$work/base/docs/a.md"
 git -C "$work/base" add -A
 git -C "$work/base" commit -q -m base
+base=$(git -C "$work/base" rev-parse HEAD)
+# 調べるスクリプトにだけ渡す環境変数 (<名前>=<値>)
+inherited=
 
 # check <名前> <終了コード> <標準出力> <base から変えるコマンド> [<引数>...]
 # 引数を省くと、base のコミットと tools/dir・mise.toml を渡す
@@ -31,7 +34,7 @@ check() {
 	git clone -q "$work/base" "$repo"
 	(cd "$repo" && eval "$change" && git add -A && git commit -q --allow-empty -m change)
 	[ "$#" -gt 0 ] || set -- origin/main tools/dir mise.toml
-	got=$(cd "$repo" && "$BASH" "$script" "$@" 2>"$work/stderr") || status=$?
+	got=$(cd "$repo" && env ${inherited:+"$inherited"} "$BASH" "$script" "$@" 2>"$work/stderr") || status=$?
 	if [ "$status" -ne "$want_status" ] || [ "$got" != "$want" ]; then
 		failed=$((failed + 1))
 		printf 'FAIL: %s\n--- 期待 (終了コード %s)\n%s\n--- 実際 (終了コード %s)\n%s\n%s\n' \
@@ -52,6 +55,10 @@ check '消す' 0 "$yes" 'rm mise.toml'
 check '外へ移す' 0 "$yes" 'git mv tools/dir/run.sh docs/run.sh'
 check '中へ移す' 0 "$yes" 'git mv docs/a.md tools/dir/a.md'
 check '実行権限だけを変える' 0 "$yes" 'chmod +x tools/dir/run.sh'
+
+inherited=GIT_DIR=$work/base/.git
+check '別の clone を指す GIT_DIR を受け継ぐ' 0 "$yes" 'echo 2 >mise.toml' "$base" mise.toml
+inherited=
 
 missing=0000000000000000000000000000000000000000
 check '存在しない base' 128 '' 'echo 2 >mise.toml' "$missing" mise.toml
