@@ -109,7 +109,7 @@ mise exec -- bash tools/prose_test.sh
    env = { PROSE_SHA = "<tamachi-go/.github のコミットの 40 桁の sha>" }
    ```
 
-3. cSpell を使っているリポジトリでは、`project-words.txt` に `textlint` と `tamachi` を足します。すでにある語は要りません。上の `mise.toml` の例に出てくるためです。
+3. cSpell を使っているリポジトリでは、上の `mise.toml` の例に出てくる `textlint` と `tamachi` を `project-words.txt` に足します。すでにある語は足さなくてかまいません。
 4. `lefthook.yml` の `pre-commit` の `commands` に `prose` を足します。cSpell のフックと両方を入れると、次の形になります。
 
    ```yaml
