@@ -28,9 +28,6 @@ oxlint
 oxfmt
 oxlintrc
 oxfmtrc
-<<<<<<< HEAD
 NOSYSTEM
-=======
 unmatch
 norc
->>>>>>> origin/main
