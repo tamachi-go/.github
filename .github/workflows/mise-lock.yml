@@ -7,11 +7,13 @@ on:
     paths:
       - 'mise.toml'
       - 'mise.lock'
+      - 'tools/check-mise-lock*.sh'
       - '.github/workflows/mise-lock.yml'
   pull_request:
     paths:
       - 'mise.toml'
       - 'mise.lock'
+      - 'tools/check-mise-lock*.sh'
       - '.github/workflows/mise-lock.yml'
 
 permissions:
@@ -31,6 +33,18 @@ jobs:
       - uses: jdx/mise-action@v5.7.0
         with:
           version: 2026.12.14
-      # 上では照合しない macos-arm64 の分も含めて、項目やチェックサムの抜けと、mise.toml とのバージョンの不一致を検出する
-      # URL やチェックサムの値の誤りは検出できない
-      - run: mise lock --check
+      # 上では照合しない macos-arm64 の分も含めて、項目の抜けと、URL やチェックサムの値の誤りを検出する
+      - run: bash tools/check-mise-lock.sh
+        env:
+          # mise-versions につながらないと GitHub API を使うので、匿名のレート制限に当たらないようにする。mise-action はトークンを後の step に渡さない
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+  test:
+    name: Test the mise.lock checker
+    runs-on: ubuntu-latest
+    # 数秒で終わるので、checkout が止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tools/check-mise-lock_test.sh
