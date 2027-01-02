@@ -28,7 +28,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           status=0
-          git diff --quiet "$BASE" HEAD -- ':(icase)*.md' tools/prose.sh mise.toml mise.lock .github/workflows/prose.yml || status=$?
+          git diff --quiet "$BASE" HEAD -- ':(icase)*.md' tools/prose.sh mise.toml mise.lock .node-version .github/workflows/prose.yml || status=$?
           case $status in
           0)
             echo "Markdown と検査の仕組みは変わっていないので、検査せずに終わります"
