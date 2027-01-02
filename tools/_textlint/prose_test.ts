@@ -522,15 +522,20 @@ test('指摘の表示', async t => {
       ],
     },
     {
+      name: '行の字下げは表示しない',
+      text: '- 一\n  - 版を使う',
+      want: ['a.md:2: 版 => バージョン 「- 【版】を使う」 (prh)'],
+    },
+    {
       name: '絵文字を途中で切らない',
       text: `${'😀'.repeat(11)}版を${'😀'.repeat(11)}`.replace('版', 'の版'),
       want: [`a.md:1: 版 => バージョン 「…${'😀'.repeat(9)}の【版】を${'😀'.repeat(9)}…」 (prh)`],
     },
     {
       name: '文中の制御文字',
-      text: '\u001b[31mこの版を\t\u007f\u0085\u202e上げる\r\n',
+      text: '\u001b[31mこの版を\t\u007f\u0085\u202e上\u2028げる\r\n',
       want: [
-        'a.md:1: 版 => バージョン 「\\u{1b}[31mこの【版】を\\t\\u{7f}\\u{85}\\u{202e}上げる」 (prh)',
+        'a.md:1: 版 => バージョン 「\\u{1b}[31mこの【版】を\\t\\u{7f}\\u{85}\\u{202e}上\\u{2028}げる」 (prh)',
       ],
     },
     {
@@ -661,6 +666,12 @@ const modeCases: ModeCase[] = [
     change: (r: Repo) => r.write('a.md', `${after}\n`),
     want,
   })),
+  {
+    name: '文の後ろに空白と <br> を足す',
+    base: { 'a.md': '版を上げる\n' },
+    change: r => r.write('a.md', '版を上げる <br>\n足した\n'),
+    want: [],
+  },
   {
     name: 'リストの階層だけを変える',
     base: { 'a.md': `- 短い\n- ${a(60)}\n  ${a(60)}\n` },
