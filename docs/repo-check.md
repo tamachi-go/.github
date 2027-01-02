@@ -44,6 +44,7 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 
 - シェルスクリプト・`sh -c`・ヒアドキュメント・`find -exec`・`xargs -I {}`・ほかの action の中からの呼び出し
 - Makefile の変数に入れた道具の名前 (`$(LINT) run` など)
+- Makefile の関数の引数 (`$(call 関数,golangci-lint run)` など)
 - 引数のない `make` と、`make -C` や `make -f` で使う別の `Makefile`
 - `run` を省いた `mise lint` と、`pnpm --filter <名前> lint`
 - `{ run: ... }` のように 1 行にまとめた YAML と、`[tasks]` の下に `名前 = "コマンド"` と書いた mise のタスク

@@ -9,8 +9,8 @@
 - [ ] public の場合は `main` をルールセットで守る。Settings → Rules → Rulesets → New branch ruleset で、Enforcement status を Active、Target branches に Include default branch を追加し、Bypass list は空のままにして (管理者も `main` に直接 push できないようにするため)、次を ON にします。Free プランなので private リポジトリではルールセットもブランチ保護も使えません (lefthook と CI で守り、CI が通ってからマージします)。
   - Restrict deletions と Block force pushes
   - Require a pull request before merging (Required approvals は 0、Allowed merge methods は Squash だけ)
-  - Require status checks to pass に各リポジトリの CI のジョブを追加します。Require branches to be up to date before merging も ON にします。必須チェックの候補はワークフローが一度実行されるまで出ないので、下の cSpell を追加して CI を回してから設定します。今の必須チェックは次のとおりです。
-    - 共通: `cspell`・`prose`
+  - Require status checks to pass に各リポジトリの CI のジョブを追加します。Require branches to be up to date before merging も ON にします。必須チェックの候補はワークフローが一度実行されるまで出ないので、下の cSpell と textlint を追加して CI を回してから設定します。`prose` を必須にするのは、textlint を入れたリポジトリだけです。今の必須チェックは次のとおりです。
+    - 共通: `cspell` と、textlint を入れたリポジトリの `prose`
     - kandogo・tinygo-packages-driver: 共通のものと `ci-ok`
     - slide: 共通のものと `build`
     - .github: 共通のものと `cspell-consumers`・`Test the prose checker`・`Test the prose comparison and check consumer lists`・`Test the copied script checker`・`Test the relevant change detection`
