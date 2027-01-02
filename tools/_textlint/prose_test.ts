@@ -17,7 +17,14 @@ import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { TxtNodeRange } from '@textlint/ast-node-types'
-import { type ChangedRange, changedRanges, type LineRange, lineRange, touches } from './lines.ts'
+import {
+  type ChangedRange,
+  changedRanges,
+  keptSentences,
+  type LineRange,
+  lineRange,
+  touches,
+} from './lines.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const work = mkdtempSync(join(tmpdir(), 'prose-'))
@@ -146,6 +153,42 @@ test('文字の範囲がかかる行', async t => {
   ]
   for (const { name, text = 'あ\nい\nう\n', range, want } of cases) {
     await t.test(name, () => assert.deepEqual(lineRange(text, range), want))
+  }
+})
+
+test('変更前からある文', async t => {
+  // 文は 1 行に 1 つずつ並べ、残っているとみなした文の行番号を want に書く
+  const cases: {
+    name: string
+    before: string[]
+    after: string[]
+    changed: number[]
+    want: number[]
+  }[] = [
+    { name: '変更前にない', before: [], after: ['x'], changed: [1], want: [] },
+    { name: 'そのまま残る', before: ['x'], after: ['x'], changed: [1], want: [1] },
+    { name: '別の文', before: ['x'], after: ['y'], changed: [1], want: [] },
+    { name: '一部が同じ文', before: ['xy'], after: ['x', 'xyz'], changed: [1, 2], want: [] },
+    { name: '前に写す', before: ['x'], after: ['x', 'x'], changed: [1], want: [2] },
+    { name: '後ろに写す', before: ['x'], after: ['x', 'x'], changed: [2], want: [1] },
+    {
+      name: '2 つを 3 つに',
+      before: ['x', 'x'],
+      after: ['x', 'x', 'x'],
+      changed: [1],
+      want: [2, 3],
+    },
+    { name: '2 つを 1 つに', before: ['x', 'x'], after: ['x'], changed: [1], want: [1] },
+    { name: '並べ替え', before: ['x', 'y'], after: ['y', 'x'], changed: [1, 2], want: [1, 2] },
+  ]
+  for (const { name, before, after, changed, want } of cases) {
+    await t.test(name, () => {
+      const sentences = (texts: string[]) =>
+        texts.map((text, i) => ({ text, lines: { first: i + 1, last: i + 1 } }))
+      const ranges = changed.map(line => ({ first: line, last: line }))
+      const kept = keptSentences(sentences(after), sentences(before), ranges)
+      assert.deepEqual([...kept].map(({ lines }) => lines.first).toSorted(), want)
+    })
   }
 })
 
@@ -390,7 +433,8 @@ test('文章ごとの指摘', async t => {
 
 type ModeCase = {
   name: string
-  base?: Record<string, string>
+  base?: Record<string, string | Buffer>
+  prepare?: (repo: Repo) => void
   config?: Record<string, string>
   change: (repo: Repo) => void
   want: string[]
@@ -465,6 +509,81 @@ const modeCases: ModeCase[] = [
     change: r => r.write('a.md', '変えた。\nテストを流す。\n変えた<br>\nテストを流す\n'),
     want: [],
   },
+  ...[
+    { name: '文を足す', after: `${a(101)}。テストを流す。短い。足した。`, want: [] },
+    { name: '間に文を足す', after: `${a(101)}。足した。テストを流す。短い。`, want: [] },
+    { name: '文を消す', after: `${a(101)}。テストを流す。`, want: [] },
+    { name: '文を入れ替える', after: `短い。テストを流す。${a(101)}。`, want: [] },
+    { name: '段落をリストにする', after: `- ${a(101)}。\n- テストを流す。短い。`, want: [] },
+    {
+      name: '長い文を変える',
+      after: `${a(102)}。テストを流す。短い。`,
+      want: [`a.md:1 ${length}`],
+    },
+    {
+      name: '言い換えのある文を変える',
+      after: `${a(101)}。またテストを流す。短い。`,
+      want: ['a.md:1 prh'],
+    },
+    {
+      name: '同じ行に文を写す',
+      after: `${a(101)}。テストを流す。短い。テストを流す。`,
+      want: ['a.md:1 prh'],
+    },
+    {
+      name: '前の段落に文を写す',
+      after: `テストを流す。\n\n${a(101)}。テストを流す。短い。`,
+      want: ['a.md:1 prh'],
+    },
+  ].map(({ name, after, want }) => ({
+    name: `長い行で${name}`,
+    base: { 'a.md': `${a(101)}。テストを流す。短い。\n` },
+    change: (r: Repo) => r.write('a.md', `${after}\n`),
+    want,
+  })),
+  {
+    name: 'リストの階層だけを変える',
+    base: { 'a.md': `- 短い\n- ${a(60)}\n  ${a(60)}\n` },
+    change: r => r.write('a.md', `- 短い\n  - ${a(60)}\n    ${a(60)}\n`),
+    want: [],
+  },
+  {
+    name: '表の別のセルと別の文を変える',
+    base: { 'a.md': '| 表 | 列 |\n| --- | --- |\n| 短い | 短い。版を上げる<br>短い |\n' },
+    change: r =>
+      r.write(
+        'a.md',
+        '| 表 | 列 |\n| --- | --- |\n| 版を変える | 変えた。版を上げる<br>変えた |\n',
+      ),
+    want: ['a.md:3 prh'],
+  },
+  {
+    name: '表のセルの文を変える',
+    base: { 'a.md': '| 表 |\n| --- |\n| 版を上げる |\n' },
+    change: r => r.write('a.md', '| 表 |\n| --- |\n| 版を変える |\n'),
+    want: ['a.md:3 prh'],
+  },
+  {
+    name: '見出しの別の文を変える',
+    base: { 'a.md': '# 短い。版を上げる\n' },
+    change: r => r.write('a.md', '# 変えた。版を上げる\n'),
+    want: [],
+  },
+  {
+    name: '変更前が UTF-8 ではない',
+    base: { 'a.md': Buffer.from(over, 'utf16le') },
+    change: r => r.write('a.md', over),
+    want: [`a.md:1 ${length}`],
+  },
+  {
+    name: 'シンボリックリンクを通常のファイルにする',
+    prepare: r => symlinkSync('テストを流す', join(r.root, 'a.md')),
+    change(r) {
+      rmSync(join(r.root, 'a.md'))
+      r.write('a.md', 'テストを流す')
+    },
+    want: ['a.md:1 prh'],
+  },
   {
     name: '行の削除で文がつながる',
     base: { 'a.md': `${a(60)}\n\n${a(60)}\n` },
@@ -496,6 +615,15 @@ const modeCases: ModeCase[] = [
       r.write('b c.md', `${`${over}\n`.repeat(5)}テストを流す\n`)
     },
     want: ['b c.md:11 prh'],
+  },
+  {
+    name: '改名して、指摘のある行に文を足す',
+    base: { 'a.md': `${'短い\n\n'.repeat(9)}テストを流す。\n` },
+    change(r) {
+      rmSync(join(r.root, 'a.md'))
+      r.write('b.md', `${'短い\n\n'.repeat(9)}テストを流す。足した。\n`)
+    },
+    want: [],
   },
   { name: '削除', base: { 'a.md': over }, change: r => rmSync(join(r.root, 'a.md')), want: [] },
   { name: 'Markdown ではない', change: r => r.write('a.txt', over), want: [] },
@@ -541,10 +669,11 @@ const modes: { title: string; args: string[]; finish: (repo: Repo) => void; case
 
 for (const { title, args, finish, cases } of modes) {
   test(`変更した行 (${title})`, async t => {
-    for (const { name, base = {}, config = {}, change, want } of cases) {
+    for (const { name, base = {}, prepare, config = {}, change, want } of cases) {
       await t.test(name, () => {
         const repo = newRepo()
         for (const [path, text] of Object.entries(base)) repo.write(path, text)
+        prepare?.(repo)
         repo.commit()
         repo.git('switch', '-q', '-c', 'work')
         for (const [key, value] of Object.entries(config)) repo.git('config', key, value)
@@ -590,6 +719,22 @@ test('検査する内容とコミットの選び方', async t => {
     repo.commit()
     assert.deepEqual(prose(repo.root, [], { PROSE_BASE: 'first' }).found, [`b.md:1 ${length}`])
   })
+  for (const { title, args, want } of [
+    { title: '引数なしでは基準のコミット', args: [], want: ['a.md:1 prh'] },
+    { title: '--staged では HEAD', args: ['--staged'], want: [] },
+  ]) {
+    await t.test(`変更前からあるかは、${title}と比べる`, () => {
+      const repo = newRepo()
+      repo.write('a.md', '短い。\n')
+      repo.commit()
+      repo.git('switch', '-q', '-c', 'work')
+      repo.write('a.md', 'テストを流す。\n')
+      repo.commit()
+      repo.write('a.md', 'テストを流す。短い。\n')
+      repo.git('add', '-A')
+      assert.deepEqual(prose(repo.root, args).found, want)
+    })
+  }
   await t.test('サブディレクトリからでもリポジトリ全体を見る', () => {
     const repo = newRepo()
     repo.write('a.md', over)
@@ -677,6 +822,19 @@ const errorCases: ErrorCase[] = [
     args: ['--staged'],
     want: /衝突が残っている/,
   },
+  ...[[], ['--staged']].map(args => ({
+    name: `変更前の内容がない (${args[0] ?? '引数なし'})`,
+    setup(r: Repo) {
+      r.write('a.md', over)
+      r.commit()
+      const blob = r.git('rev-parse', 'HEAD:a.md').trim()
+      rmSync(join(r.root, '.git/objects', blob.slice(0, 2), blob.slice(2)), { force: true })
+      r.write('a.md', `${over}テストを流す\n`)
+      r.git('add', '-A')
+    },
+    args,
+    want: /unable to read/,
+  })),
   { name: '知らない引数', setup: r => r.commit(), args: ['--al'], want: /--staged か --all/ },
   {
     name: '引数が 2 つ',

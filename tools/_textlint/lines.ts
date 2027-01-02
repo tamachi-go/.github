@@ -2,6 +2,7 @@ import type { TxtNodeRange } from '@textlint/ast-node-types'
 
 // 1 始まりの行番号で、両端を含む
 export type LineRange = { first: number; last: number }
+export type Sentence = { text: string; lines: LineRange }
 export type ChangedRange = LineRange & { joined?: true }
 
 // git diff -U0 のハンク見出しから、新しい側で変わった範囲を返す
@@ -26,6 +27,27 @@ export function touches(sentence: LineRange, ranges: readonly ChangedRange[]): b
       ? sentence.first <= r.first && r.last <= sentence.last
       : sentence.first <= r.last && r.first <= sentence.last,
   )
+}
+
+// 変更前のファイルにもそのままある文を返す
+export function keptSentences(
+  sentences: readonly Sentence[],
+  before: readonly Sentence[],
+  ranges: readonly ChangedRange[],
+): Set<Sentence> {
+  const rest = new Map<string, number>()
+  for (const { text } of before) rest.set(text, (rest.get(text) ?? 0) + 1)
+  const kept = new Set<Sentence>()
+  // 同じ文を写して増やしたときに、写した側の文が残るよう、変えていない行の文から先に対応づける
+  for (const changed of [false, true]) {
+    for (const sentence of sentences) {
+      const count = rest.get(sentence.text) ?? 0
+      if (count === 0 || touches(sentence.lines, ranges) !== changed) continue
+      rest.set(sentence.text, count - 1)
+      kept.add(sentence)
+    }
+  }
+  return kept
 }
 
 // 文字の範囲 [start, end) がかかる行。前後の空白と改行は、隣の行まで対象にしないよう除く

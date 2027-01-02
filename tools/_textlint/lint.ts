@@ -4,10 +4,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type {
   ASTNodeTypes,
+  TxtHeaderNode,
   TxtHtmlNode,
   TxtNode,
   TxtNodeRange,
   TxtParagraphNode,
+  TxtTableCellNode,
 } from '@textlint/ast-node-types'
 import type {
   TextlintPluginCreator,
@@ -16,7 +18,7 @@ import type {
   TextlintRuleOptions,
   TextlintRuleReporter,
 } from '@textlint/types'
-import { type LineRange, lineRange } from './lines.ts'
+import { type LineRange, lineRange, type Sentence } from './lines.ts'
 
 type Syntax = typeof ASTNodeTypes
 type TextlintConfig = {
@@ -26,9 +28,9 @@ type TextlintConfig = {
   }
 }
 
-// first・last は指摘の行、scope は指摘を含む文の行
-export type Finding = LineRange & { ruleId: string; message: string; scope: LineRange }
-export type ProseLinter = (text: string) => Promise<Finding[]>
+// first・last は指摘の行、sentence は指摘を含む文
+export type Finding = LineRange & { ruleId: string; message: string; sentence: Sentence }
+export type ProseLinter = (text: string) => Promise<{ findings: Finding[]; sentences: Sentence[] }>
 
 const here = dirname(fileURLToPath(import.meta.url))
 const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
@@ -39,9 +41,12 @@ const isBreak = (node: TxtNode, syntax: Syntax) =>
 const linterOf = (rule: TextlintRuleModule): TextlintRuleReporter =>
   typeof rule === 'function' ? rule : rule.linter
 
+type TextBlock = TxtParagraphNode | TxtHeaderNode | TxtTableCellNode
+type BlockPart = Pick<TextBlock, 'children' | 'range' | 'loc' | 'raw'>
+
 // sentence-length と sentence-splitter は <br> と強制改行 (行末の空白 2 つや \) を文の区切りとみなさず、句点のない文をつなげるため、そこで段落を分ける
-function splitAtBreaks(node: TxtParagraphNode, syntax: Syntax): TxtParagraphNode[] {
-  let part: TxtParagraphNode['children'][number][] = []
+function splitAtBreaks(node: TextBlock, syntax: Syntax): BlockPart[] {
+  let part: TextBlock['children'][number][] = []
   const parts = [part]
   for (const child of node.children) {
     if (isBreak(child, syntax)) parts.push((part = []))
@@ -54,7 +59,7 @@ function splitAtBreaks(node: TxtParagraphNode, syntax: Syntax): TxtParagraphNode
     const range: TxtNodeRange = [first.range[0], last.range[1]]
     const loc = { start: first.loc.start, end: last.loc.end }
     const raw = node.raw.slice(range[0] - node.range[0], range[1] - node.range[0])
-    return [{ ...node, parent: node.parent, children, range, loc, raw }]
+    return [{ children, range, loc, raw }]
   })
 }
 
@@ -67,7 +72,8 @@ function perLine(rule: TextlintRuleModule): TextlintRuleReporter {
     return {
       ...handlers,
       [Paragraph](node: TxtParagraphNode) {
-        for (const part of splitAtBreaks(node, context.Syntax)) check(part)
+        for (const part of splitAtBreaks(node, context.Syntax))
+          check({ ...node, parent: node.parent, ...part })
       },
     }
   }
@@ -106,14 +112,14 @@ const wrappers: Partial<Record<string, (rule: TextlintRuleModule) => TextlintRul
 }
 
 // sentence-splitter の公開する型は、古い @textlint/ast-node-types を参照していて textlint のノードと合わない
-type SplitAST = (paragraph: TxtParagraphNode) => {
+type SplitAST = (block: BlockPart) => {
   children: { type: string; range: TxtNodeRange }[]
 }
 
 // 何も指摘せず、文の範囲を ranges に集めるルール
 function collectSentences(splitAST: SplitAST, ranges: TxtNodeRange[]): TextlintRuleReporter {
-  return ({ Syntax }) => ({
-    [Syntax.Paragraph](node) {
+  return ({ Syntax }) => {
+    const collect = (node: TextBlock) => {
       for (const part of splitAtBreaks(node, Syntax)) {
         ranges.push(
           ...splitAST(part)
@@ -121,11 +127,13 @@ function collectSentences(splitAST: SplitAST, ranges: TxtNodeRange[]): TextlintR
             .map(({ range }) => range),
         )
       }
-    },
-    [Syntax.Header](node) {
-      ranges.push(node.range)
-    },
-  })
+    }
+    return {
+      [Syntax.Paragraph]: collect,
+      [Syntax.Header]: collect,
+      [Syntax.TableCell]: collect,
+    }
+  }
 }
 
 // prh は rules がなければ何も指摘せず、pattern がなければ expected をパターンにする。どちらも綴りを誤ると黙って 0 件になる
@@ -161,7 +169,7 @@ export function createProseLinter(modulesDir: string): ProseLinter {
   const { splitAST }: { splitAST: SplitAST } = requireFrom('textlint-rule-sentence-length')(
     'sentence-splitter',
   )
-  const sentences: TxtNodeRange[] = []
+  const ranges: TxtNodeRange[] = []
   const linter = createLinter({
     descriptor: new TextlintKernelDescriptor({
       configBaseDir: here,
@@ -170,7 +178,7 @@ export function createProseLinter(modulesDir: string): ProseLinter {
           const rule = load<TextlintRuleModule>(`textlint-rule-${ruleId}`)
           return { ruleId, rule: wrappers[ruleId]?.(rule) ?? rule, options }
         }),
-        { ruleId: 'sentences', rule: collectSentences(splitAST, sentences) },
+        { ruleId: 'sentences', rule: collectSentences(splitAST, ranges) },
       ],
       filterRules: [],
       plugins: [
@@ -182,26 +190,35 @@ export function createProseLinter(modulesDir: string): ProseLinter {
     }),
   })
 
-  // 変更した行と重なるかは、指摘の行ではなく、指摘を含む文の行 (scope) で決める
+  // 変更した行と重なるかは、指摘の行ではなく、指摘を含む文の行で決める
   return async text => {
-    sentences.length = 0
+    ranges.length = 0
     const { messages } = await linter.lintText(text, 'text.md')
-    return (
-      messages
-        // 100 字は日本語の文の目安なので、英語だけの文には当てはめない
-        .filter(
-          ({ ruleId, range }) =>
-            ruleId !== 'sentence-length' || japanese.test(text.slice(...range)),
+    // 字下げは文に含めない。リストの階層だけを変えたときに、文を変えたとみなさないため
+    const sentenceOf = (range: TxtNodeRange): Sentence => ({
+      text: text
+        .slice(...range)
+        .trim()
+        .replace(/\s*\n\s*/g, '\n'),
+      lines: lineRange(text, range),
+    })
+    const sentences = ranges.map(range => ({ range, sentence: sentenceOf(range) }))
+    const findings = messages
+      // 100 字は日本語の文の目安なので、英語だけの文には当てはめない
+      .filter(
+        ({ ruleId, range }) => ruleId !== 'sentence-length' || japanese.test(text.slice(...range)),
+      )
+      .map(({ ruleId, message, range }) => {
+        const found = sentences.find(
+          ({ range: [start, end] }) => start <= range[0] && range[0] < end,
         )
-        .map(({ ruleId, message, range }) => {
-          const sentence = sentences.find(([start, end]) => start <= range[0] && range[0] < end)
-          return {
-            ruleId,
-            message,
-            ...lineRange(text, range),
-            scope: lineRange(text, sentence ?? range),
-          }
-        })
-    )
+        return {
+          ruleId,
+          message,
+          ...lineRange(text, range),
+          sentence: found?.sentence ?? sentenceOf(range),
+        }
+      })
+    return { findings, sentences: sentences.map(({ sentence }) => sentence) }
   }
 }

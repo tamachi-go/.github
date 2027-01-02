@@ -7,13 +7,15 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { type ChangedRange, changedRanges, touches } from './lines.ts'
-import { createProseLinter, type ProseLinter } from './lint.ts'
+import { type ChangedRange, changedRanges, keptSentences, touches } from './lines.ts'
+import { createProseLinter, type Finding, type ProseLinter } from './lint.ts'
 
 class ProseError extends Error {}
 
-// ranges がなければファイル全体を検査する
-type Target = { path: string; read: () => Buffer; ranges?: ChangedRange[] }
+// readBefore は変更前の内容を読む。変更前に通常のファイルがなければ undefined
+type Changes = { ranges: ChangedRange[]; readBefore: (() => Buffer) | undefined }
+// changes がなければファイル全体を検査する
+type Target = { path: string; read: () => Buffer; changes?: Changes }
 
 function git(...args: string[]): Buffer {
   return execFileSync('git', args, { maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] })
@@ -85,21 +87,22 @@ const isRegular = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.
 const readWorktree = (path: string) => readFileSync(path)
 
 // BOM は decode が除く。UTF-16 の文字は UTF-8 としても読めることがあるので、改行などに含まれる NUL でも見分ける
-function decode(bytes: Buffer, path: string): string {
+function decode(bytes: Buffer): string | undefined {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    if (!text.includes('\0')) return text
-  } catch {}
-  throw new ProseError(`UTF-8 のテキストとして読めないので検査できません: ${path}`)
+    return text.includes('\0') ? undefined : text
+  } catch {
+    return undefined
+  }
 }
 
 // 利用者の diff.* の設定で出力が変わらないよう、結果に響くものは引数で決める
 function changedFiles(target: string[], read: (path: string) => Buffer): Target[] {
   const options = ['--no-ext-diff', '--no-textconv', '--no-color', '--find-renames']
-  const fields = splitNul(git('diff', ...options, '--raw', '-z', ...target))
+  const fields = splitNul(git('diff', ...options, '--raw', '--no-abbrev', '-z', ...target))
   const files: Target[] = []
   for (let entry = fields.shift(); entry !== undefined; entry = fields.shift()) {
-    const [, mode = '', , , status = ''] = entry.split(' ')
+    const [modeBefore = '', mode = '', blobBefore = '', , status = ''] = entry.split(' ')
     const paths = fields.splice(0, /^[RC]/.test(status) ? 2 : 1)
     const path = paths.at(-1)
     if (!mode || !status || path === undefined)
@@ -118,7 +121,14 @@ function changedFiles(target: string[], read: (path: string) => Buffer): Target[
       '--',
       ...paths,
     )
-    files.push({ path, read: () => read(path), ranges: changedRanges(patch.toString()) })
+    const readBefore = modeBefore.startsWith(':100')
+      ? () => git('cat-file', 'blob', blobBefore)
+      : undefined
+    files.push({
+      path,
+      read: () => read(path),
+      changes: { ranges: changedRanges(patch.toString()), readBefore },
+    })
   }
   return files
 }
@@ -142,6 +152,21 @@ function filesToCheck(mode: string | undefined): Target[] {
   }
 }
 
+async function check({ path, read, changes }: Target, lint: ProseLinter): Promise<Finding[]> {
+  const text = decode(read())
+  if (text === undefined)
+    throw new ProseError(`UTF-8 のテキストとして読めないので検査できません: ${path}`)
+  const { findings, sentences } = await lint(text)
+  if (!changes) return findings
+  const touched = findings.filter(({ sentence }) => touches(sentence.lines, changes.ranges))
+  if (touched.length === 0 || !changes.readBefore) return touched
+  // 文字コードを UTF-8 に直す変更を止めないよう、変更前が UTF-8 でなければ、残っている文はないとみなす
+  const before = decode(changes.readBefore())
+  if (before === undefined) return touched
+  const kept = keptSentences(sentences, (await lint(before)).sentences, changes.ranges)
+  return touched.filter(({ sentence }) => !kept.has(sentence))
+}
+
 async function main([modulesDir, ...args]: string[]): Promise<number> {
   if (modulesDir === undefined)
     throw new ProseError('node_modules のあるディレクトリを指定してください')
@@ -150,18 +175,18 @@ async function main([modulesDir, ...args]: string[]): Promise<number> {
     throw new ProseError(`引数は --staged か --all のどちらか 1 つです: ${args.join(' ')}`)
   }
   enterRepository(mode === '--staged')
-  const files = filesToCheck(mode).filter(({ ranges }) => ranges === undefined || ranges.length > 0)
+  const files = filesToCheck(mode).filter(({ changes }) => changes?.ranges.length !== 0)
   let lint: ProseLinter | undefined
   let count = 0
-  for (const { path, read, ranges } of files) {
+  for (const file of files) {
     lint ??= createProseLinter(modulesDir)
-    const text = decode(read(), path)
-    for (const finding of await lint(text)) {
-      if (ranges && !touches(finding.scope, ranges)) continue
+    for (const finding of await check(file, lint)) {
       count++
       const lines =
         finding.first === finding.last ? finding.first : `${finding.first}-${finding.last}`
-      console.log(`${path}:${lines}: ${finding.message.replaceAll('\n', ' ')} (${finding.ruleId})`)
+      console.log(
+        `${file.path}:${lines}: ${finding.message.replaceAll('\n', ' ')} (${finding.ruleId})`,
+      )
     }
   }
   console.log(`prose: ${files.length} ファイルを検査し、指摘は ${count} 件です`)
