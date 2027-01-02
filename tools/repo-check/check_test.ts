@@ -197,11 +197,13 @@ table('コマンドの読み方', [
     '|\n          a=(b\n            c)\n          shellcheck a',
     "|\n          cat <<'E' | tr a b\n            it's\n          E\n          shellcheck a",
     '|\n          cat <<< E\n          shellcheck a\n          E',
+    '|\n          cat <<A\n          A\n          shellcheck a\n          cat <<A\n          A',
     '|\n          case $x in\n            a) shellcheck a;;\n          esac',
   ].map(run => ({ name: `呼んでいる: ${run}`, files: viaShell(run), want: [] })),
   ...[
     'echo shellcheck',
     'echo "x; shellcheck a"',
+    'echo "\\"; shellcheck a"',
     'mise install shellcheck',
     'shellcheck --version',
     'my-shellcheck a',
