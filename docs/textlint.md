@@ -109,18 +109,24 @@ mise exec -- bash tools/prose_test.sh
    env = { PROSE_SHA = "<tamachi-go/.github のコミットの 40 桁の sha>" }
    ```
 
-3. `lefthook.yml` の `pre-commit` に次を足します。
+3. cSpell を使っているリポジトリでは、`project-words.txt` に `textlint` と `tamachi` を足します。すでにある語は要りません。上の `mise.toml` の例に出てくるためです。
+4. `lefthook.yml` の `pre-commit` の `commands` に `prose` を足します。cSpell のフックと両方を入れると、次の形になります。
 
    ```yaml
+   # PATH 上の別の lefthook ではなく、mise.toml で固定したバージョンでフックを動かす
+   lefthook: mise exec -- lefthook
+
    pre-commit:
      commands:
+       cspell:
+         run: mise run spell -- {staged_files}
        prose:
          run: mise run prose -- --staged
    ```
 
-4. [workflow-templates/prose.yml](../workflow-templates/prose.yml) を `.github/workflows/prose.yml` に置きます。org のリポジトリでは、Actions タブ → New workflow の「Prose」からも追加できます。
-5. `gh actions-lock` を実行し、`.github/workflows/actions.lock` もコミットします。
-6. `renovate.json` で [Renovate の共通設定](./renovate.md) を読み込みます。`PROSE_SHA` は `SPELL_SHA` と同じ PR で上がり、チェックがすべて通れば自動でマージされます。
+5. [workflow-templates/prose.yml](../workflow-templates/prose.yml) を `.github/workflows/prose.yml` に置きます。org のリポジトリでは、Actions タブ → New workflow の「Prose」からも追加できます。
+6. `gh actions-lock` を実行し、`.github/workflows/actions.lock` もコミットします。
+7. `renovate.json` で [Renovate の共通設定](./renovate.md) を読み込みます。`PROSE_SHA` は `SPELL_SHA` と同じ PR で上がり、チェックがすべて通れば自動でマージされます。
 
 ワークフローを自分で書くときは、`mise run prose` の step に `env` で `GH_TOKEN` と `PROSE_BASE` を渡します。checkout には `fetch-depth: 0` が要ります。
 
