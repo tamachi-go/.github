@@ -1090,6 +1090,8 @@ function startMerge(repo: Repo, { base = {}, ours, theirs, resolve }: MergeCase)
 
 const bad = 'テストを流す。\n'
 const gap = '短い\n\n'.repeat(9)
+const numbered = (text: string, first: number, last: number) =>
+  Array.from({ length: last - first + 1 }, (_, i) => `${text}の ${first + i} 行目。\n`).join('')
 
 const mergeCases: MergeCase[] = [
   {
@@ -1207,6 +1209,29 @@ const mergeCases: MergeCase[] = [
     theirs: [writes('a.md', bad)],
     resolve: writes('a.md', `版を上げる。\n${bad}設定を行う。\n`),
     want: ['a.md:3 prh'],
+  },
+  // 次の 2 つは、docs/textlint.md に書いた例外
+  {
+    name: '衝突の印だけを消し、両側にある文が重複する',
+    base: { 'a.md': `- 準備する。\n- ${bad}- 片付ける。\n` },
+    ours: writes('a.md', `- 用意する。\n- ${bad}- しまう。\n`),
+    theirs: [writes('a.md', `- 支度する。\n- ${bad}- 戻す。\n`)],
+    resolve(r) {
+      const text = readFileSync(join(r.root, 'a.md'), 'utf8').replace(/^[<=>]{7}.*\n/gm, '')
+      assert.equal(text.split(bad).length, 3)
+      r.write('a.md', text)
+    },
+    want: [],
+  },
+  {
+    name: 'こちらが改名して大きく書き換えたファイルに、文を取り込む',
+    base: { 'a.md': numbered('元', 1, 20) },
+    ours(r) {
+      rmSync(join(r.root, 'a.md'))
+      r.write('b.md', numbered('新', 1, 9) + numbered('元', 10, 20))
+    },
+    theirs: [writes('a.md', numbered('元', 1, 11) + bad)],
+    want: ['b.md:12 prh'],
   },
   {
     name: '2 つのブランチをまとめて取り込む',
