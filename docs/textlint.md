@@ -60,9 +60,10 @@ mise run prose -- --all     # 追跡しているファイル全体
 mise run ts:lint       # oxlint
 mise run ts:fmt        # oxfmt で整形する
 mise run ts:typecheck  # tsc
+mise exec -- node --test tools/_textlint/prose_test.ts
 ```
 
-コミット時には、TypeScript かその設定を変えたときだけ同じ検査をします。CI でも検査します。規則と書式は slide リポジトリに合わせています。
+コミット時には、TypeScript かその設定を変えたときだけ lint・整形・型検査をします。テストは時間がかかるので、コミット時には実行しません。CI ではすべて実行します。規則と書式は slide リポジトリに合わせています。
 
 検査に要る依存は `package.json` の `dependencies` に、lint・整形・型検査だけに使うものは `devDependencies` に書きます。`mise run prose` は `devDependencies` を入れません。`ts:*` のタスクは、自分で依存を `tools/_textlint/node_modules` に入れます。
 
