@@ -60,7 +60,9 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 
 ## 各リポジトリへの入れ方
 
-1. `.github/workflows/repo-check.yml` を置きます。Node.js は、リポジトリの `mise.toml` などで決めたバージョンを使います。
+1. `.github/workflows/repo-check.yml` を置きます。Node.js は、リポジトリの `mise.toml` などで決めたバージョンを使います。決めていなければ、ランナーに入っているものを使います。
+
+   TypeScript をそのまま実行するので、22.18 以降の Node.js が要ります。23 系は 23.6 以降です。それより古いと、検査せずにエラーで落ちます。
 
    ```yaml
    name: Repo check
@@ -92,11 +94,14 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 
 `<タグ>` には、[検査を変えるとき](#検査を変えるとき) の手順で付けたタグを書きます。
 
-手元では、調べるリポジトリの中で次を実行します。
+手元では、調べるリポジトリの中で次を実行します。調べるリポジトリに Node.js がなくても動くよう、このリポジトリの `mise.toml` の Node.js を使います。
 
 ```sh
-mise exec -- node <このリポジトリの clone のパス>/tools/repo-check/check.ts
+clone=<このリポジトリの clone の絶対パス>
+"$(mise -C "$clone" which node)" "$clone/tools/repo-check/check.ts"
 ```
+
+`mise which` が失敗するときは、先にこのリポジトリの clone で `mise install` を実行します。
 
 ## 検査を変えるとき
 
@@ -110,6 +115,8 @@ mise exec -- node <このリポジトリの clone のパス>/tools/repo-check/ch
    git tag <タグ> <マージしたコミット>
    git push origin <タグ>
    ```
+
+付けたタグは動かしません。間違えたら、次の番号のタグを付けます。`v*` のタグの付け替えと削除は、ルールセットで禁止しています。
 
 急ぐときは Dependabot を待ちません。使う側のリポジトリで `uses:` を新しいタグに書き換え、`gh actions-lock` で `actions.lock` を直します。
 
