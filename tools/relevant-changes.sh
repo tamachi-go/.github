@@ -6,6 +6,9 @@
 
 set -eu -o pipefail
 
+# 受け継いだ GIT_DIR などがあると、今いるリポジトリではなく別のリポジトリを比べるため外す (linked worktree のフックの中では GIT_DIR が渡される)
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR
+
 if [ "$#" -lt 2 ]; then
 	echo "Usage: tools/relevant-changes.sh <base> <path>..." >&2
 	exit 2
