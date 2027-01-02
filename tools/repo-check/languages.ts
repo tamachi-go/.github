@@ -40,9 +40,12 @@ const unchecked = new Set(
     // プログラムではない
     '.png .jpg .jpeg .gif .svg .webp .ico .pdf .clip .stl',
     '.md .txt .csv .json .jsonc .yml .yaml .toml .lock .mod .sum .example',
-    'LICENSE .gitignore .gitattributes .dockerignore .editorconfig .node-version',
+    'LICENSE CODEOWNERS .gitattributes .gitmodules .gitkeep .git-blame-ignore-revs',
+    '.gitignore .dockerignore .npmignore .prettierignore .eslintignore',
+    '.editorconfig .npmrc .shellcheckrc',
+    '.tool-versions .node-version .nvmrc .python-version',
     // どのリポジトリにも lint を入れていない
-    '.html .css .sql Makefile Dockerfile',
+    '.html .css .sql Makefile Dockerfile .dockerfile',
   ].flatMap(names => names.split(' ')),
 )
 
