@@ -72,9 +72,9 @@ mise run ts:typecheck  # tsc
 mise exec -- node --test tools/_textlint/prose_test.ts
 ```
 
-コミット時には、TypeScript かその設定を変えたときだけ lint・整形・型検査をします。テストは時間がかかるので、コミット時には実行しません。CI ではすべて実行します。規則と書式は slide リポジトリに合わせています。
+コミット時には、TypeScript かその設定を変えたときだけ lint・整形・型検査をします。TypeScript の書式の崩れではコミットを止めず、自動で整形したものをコミットに入れます。テストは時間がかかるので、コミット時には実行しません。CI ではすべて実行します。規則と書式は slide リポジトリに合わせています。
 
-検査に要る依存は `package.json` の `dependencies` に、lint・整形・型検査だけに使うものは `devDependencies` に書きます。`mise run prose` は `devDependencies` を入れません。`ts:*` のタスクは、自分で依存を `tools/_textlint/node_modules` に入れます。
+検査に要る依存は `package.json` の `dependencies` に、lint・整形・型検査だけに使うものは `devDependencies` に書きます。`mise run prose` は `devDependencies` を入れません。`ts:*` のタスクは、自分で依存を `tools/_textlint/node_modules` に入れます。`ts:*` が毎回失敗するときは、このディレクトリを消してください。
 
 ## バージョンを変えるとき
 

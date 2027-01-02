@@ -34,7 +34,7 @@ mise exec -- lefthook install  # Git フックを設定
 ## docs
 
 - [docs/cspell.md](./docs/cspell.md): `mise run spell` の動き、cSpell のワークフローテンプレートと各リポジトリに置くもの、cSpell の版と調べ方を変えるとき (`SPELL_SHA` の確かめとその限界)
-- [docs/textlint.md](./docs/textlint.md): `mise run prose` の使い方、辞書の足し方、誤検知したときの対処
+- [docs/textlint.md](./docs/textlint.md): `mise run prose` の使い方、辞書の足し方、誤検知したときの対処、[スクリプトを変えるとき](./docs/textlint.md#スクリプトを変えるとき)
 - [docs/renovate.md](./docs/renovate.md): Renovate の共通設定と、Dependabot との分担、待ち期間と自動でマージする更新
 - [docs/new-repo.md](./docs/new-repo.md): 新しく作る・公開するリポジトリのチェックリスト、private から public にするとき
 
