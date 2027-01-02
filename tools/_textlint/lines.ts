@@ -31,6 +31,16 @@ export function touches(sentence: LineRange, ranges: readonly ChangedRange[]): b
   )
 }
 
+// 字下げは文に含めない。リストの階層だけを変えたときに、文を変えたとみなさないため
+// 改行の前後の空白を 1 つの正規表現で除くと、改行のない長い空白で時間が長さの 2 乗になる
+export function normalize(text: string): string {
+  return text
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line !== '')
+    .join('\n')
+}
+
 // 変わった範囲の文の指摘のうち、変更前の同じ文に同じ指摘がないものを返す
 export function addedFindings<T extends SentenceFinding>(
   findings: readonly T[],

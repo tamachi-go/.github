@@ -19,7 +19,7 @@ import type {
   TextlintRuleOptions,
   TextlintRuleReporter,
 } from '@textlint/types'
-import { type LineRange, lineRange, type SentenceFinding } from './lines.ts'
+import { type LineRange, lineRange, normalize, type SentenceFinding } from './lines.ts'
 
 type Syntax = typeof ASTNodeTypes
 type TextlintConfig = {
@@ -273,12 +273,7 @@ export function createProseLinter(modulesDir: string): ProseLinter {
   return async text => {
     ranges.length = 0
     const { messages } = await linter.lintText(text, 'text.md')
-    // 字下げは文に含めない。リストの階層だけを変えたときに、文を変えたとみなさないため
-    const normalized = (start: number, end: number) =>
-      text
-        .slice(start, end)
-        .trim()
-        .replace(/\s*\n\s*/g, '\n')
+    const normalized = (start: number, end: number) => normalize(text.slice(start, end))
     const findings = messages
       // 100 字は日本語の文の目安なので、英語だけの文には当てはめない
       .filter(

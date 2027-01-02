@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
 import type { TxtNodeRange } from '@textlint/ast-node-types'
 import {
   addedFindings,
@@ -23,6 +24,7 @@ import {
   changedRanges,
   type LineRange,
   lineRange,
+  normalize,
   touches,
 } from './lines.ts'
 
@@ -154,6 +156,27 @@ test('文字の範囲がかかる行', async t => {
   for (const { name, text = 'あ\nい\nう\n', range, want } of cases) {
     await t.test(name, () => assert.deepEqual(lineRange(text, range), want))
   }
+})
+
+test('比べるときの文', async t => {
+  const cases: { name: string; text: string; want: string }[] = [
+    { name: '空', text: '', want: '' },
+    { name: '空白と改行だけ', text: ' \n\t\n', want: '' },
+    { name: '前後の空白と改行', text: '\n あ い \n', want: 'あ い' },
+    { name: '改行のない空白は残す', text: 'あ  い', want: 'あ  い' },
+    { name: '字下げと行末の空白', text: 'あ  \n\t　い', want: 'あ\nい' },
+    { name: '空行', text: 'あ\n \n\nい', want: 'あ\nい' },
+    { name: 'CRLF', text: 'あ\r\n\r\nい', want: 'あ\nい' },
+    { name: 'LF 以外の改行は残す', text: 'あ\r\u2028\u2029い', want: 'あ\r\u2028\u2029い' },
+  ]
+  for (const { name, text, want } of cases)
+    await t.test(name, () => assert.equal(normalize(text), want))
+  // 同期の処理は node:test の timeout では止まらないので、vm の timeout で打ち切る
+  await t.test('長い空白でも時間が長さの 2 乗にならない', () => {
+    const text = `あ${' '.repeat(500_000)}い`
+    const result = runInNewContext('normalize(text)', { normalize, text }, { timeout: 10_000 })
+    assert.ok(result === text)
+  })
 })
 
 test('変更前にない指摘', async t => {
