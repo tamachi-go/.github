@@ -59,7 +59,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           status=0
-          git diff --quiet "$BASE" HEAD -- ':(icase)*.md' tools/_textlint tools/_cspell/clean.sh mise.toml .github/workflows/prose.yml || status=$?
+          # prose の判定にない .editorconfig は oxfmt が、.gitignore は oxfmt と oxlint が読む
+          git diff --quiet "$BASE" HEAD -- ':(icase)*.md' tools/_textlint tools/_cspell/clean.sh mise.toml .editorconfig .gitignore .github/workflows/prose.yml || status=$?
           case $status in
           0)
             echo "Markdown と検査の仕組みは変わっていないので、検査せずに終わります"
