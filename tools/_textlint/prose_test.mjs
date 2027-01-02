@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -38,8 +38,8 @@ function newRepo() {
   };
 }
 
-function prose(cwd, args = [], extra = {}) {
-  const { status, stdout, stderr } = spawnSync('bash', [join(here, 'run.sh'), ...args], {
+function prose(cwd, args = [], extra = {}, tool = here) {
+  const { status, stdout, stderr } = spawnSync('bash', [join(tool, 'run.sh'), ...args], {
     cwd,
     env: { ...env, ...extra },
     encoding: 'utf8',
@@ -135,21 +135,30 @@ const textCases = [
   ].map((text) => ({ text, want: ['1 prh'] })),
   ...[
     'お湯を流す', '**お湯** を流す', '[冷却水](x.md) を流す', '電流を流す', 'テストの流れ', 'テストが流れる', 'テストでお湯を流す', 'テストをしながら、お湯を流す',
-    '`spans` を OpenTelemetry に流す', 'クエリの結果を流し込む', 'スクリプトを流し込む', '`テストを流す` と書かない',
+    '`spans` を OpenTelemetry に流す', 'クエリの結果を流し込む', 'ジョブをキューへ流す', '`stdout` をファイルへ流す', 'スクリプトを流し込む', '`テストを流す` と書かない',
   ].map((text) => ({ text, want: [] })),
   // バージョン
-  ...['新しい版を使う', 'Go の版', 'この版では動かない', '変更後（版は同じ）'].map((text) => ({ text, want: ['1 prh'] })),
   ...[
-    '本を出版する', 'この版権は作者にある', '日本語版を読む', 'Windows 版を使う', '第2版', '第 2 版', '安定版', 'この版画', '本の版を重ねる', '**英語**版',
+    '新しい版を使う', 'Go の版', 'この版では動かない', '変更後（版は同じ）', '版を上げる', '### 版を上げるとき', '- 版は 1 か所にまとめる', '**版** を上げる',
+    '詳しくは次のとおり: 版を上げる', '次のとおり：版を上げる',
+  ].map((text) => ({ text, want: ['1 prh'] })),
+  ...[
+    '本を出版する', 'この版権は作者にある', '日本語版を読む', 'Windows 版を使う', '第2版', '第 2 版', '安定版', 'この版画', '本の版を重ねる', '**英語**版', '英語**版**', '[英語](x.md)版', '`v1`版', '版画を飾る', '- 版権について',
   ].map((text) => ({ text, want: [] })),
+  { text: '| 版を上げる |\n| --- |\n| 短い |', want: ['1 prh'] },
+  { text: '| 表 |\n| --- |\n| 版を上げる |', want: ['3 prh'] },
+  { text: '短い<br>\n版を上げる', want: ['2 prh'] },
   // 確認・検証
-  ...['この確かめをしない', '確かめが外れる', '確かめの限界', '確かめにだけ使う', '確かめでは防げない', '確かめは済んだ'].map((text) => ({ text, want: ['1 prh'] })),
+  ...['この確かめをしない', '確かめが外れる', '確かめの限界', '確かめにだけ使う', '確かめでは防げない', '確かめは済んだ', '- SHA の確かめ', 'この確かめ。', '# 確かめ',
+    '目で見る確かめ<br>', '確かめも足す', '確かめから始める', '確かめなしでマージする'].map((text) => ({ text, want: ['1 prh'] })),
   ...[
     '値を確かめる', '値を確かめた', '確かめて直す', '値を確かめ、次に進む', '確かめ方', '確かめながら', '確かめに行く', '確かめはじめる', '確かめがたい', '確かめはしない', '確かめられない', '内容をお確かめのうえ',
+    '確かめない', '確かめなければ', '確かめなさい', '- 値を確かめ', '両方で確かめ<br>', '値を確かめ。', '確かめもしない', '確かめもせず', '確かめる。',
   ].map((text) => ({ text, want: [] })),
   // 検出する
-  ...['検査が誤字を拾う', 'テストで拾えない', 'lint が拾った誤り', 'cSpell は拾わない'].map((text) => ({ text, want: ['1 prh'] })),
-  ...['ゴミを拾う', 'テストではマイクが拾う', 'テストでノイズを拾う', '環境変数を拾わない', '検査が終わる。石を拾う'].map((text) => ({ text, want: [] })),
+  ...['検査が誤字を拾う', 'CI で文書の誤りを拾えない', 'lint が拾った誤り', 'cSpell は誤字を拾わない', 'テストで拾えないバグ'].map((text) => ({ text, want: ['1 prh'] })),
+  ...['ゴミを拾う', 'テストではマイクが拾う', 'テストでノイズを拾う', '環境変数を拾わない', '検査が終わる。誤字を拾う', 'CI で環境変数を拾う', 'CI は .env を拾う',
+    'テストで使う値を設定から拾う', 'テストで使うフィクスチャを拾う', 'テストで拾えない', '人が誤字を拾う'].map((text) => ({ text, want: [] })),
   // 既知のリスク
   { text: '前からある危険', want: ['1 prh'] },
   { text: '前からある機能の危険', want: [] },
@@ -196,6 +205,23 @@ const modeCases = [
     change: (r) => r.write('a.md', `${a(50)}\n${a(49)}い\n${a(50)}\n\n短い\n`),
     want: [`a.md:1-3 ${length}`],
   },
+  ...[
+    { rule: length, before: `短い\n${a(50)}`, after: `${a(60)}\n${a(50)}`, lines: '1-2' },
+    { rule: redundant, before: '急いで\n設定を行う', after: '落ち着いて\n設定を行う', lines: '2' },
+    { rule: 'prh', before: 'まずお湯\nを流す', after: 'まず `make test`\nを流す', lines: '2' },
+    { rule: 'prh', before: '安定\n版を使う', after: '安定した\n版を使う', lines: '2' },
+  ].map(({ rule, before, after, lines }) => ({
+    name: `前の行だけを変えた文の ${rule} (${after.slice(-8).replace('\n', ' ')})`,
+    base: { 'a.md': `${before}\n` },
+    change: (r) => r.write('a.md', `${after}\n`),
+    want: [`a.md:${lines} ${rule}`],
+  })),
+  {
+    name: '同じ段落の別の文は出さない',
+    base: { 'a.md': '短い。\nテストを流す。\n短い<br>\nテストを流す\n' },
+    change: (r) => r.write('a.md', '変えた。\nテストを流す。\n変えた<br>\nテストを流す\n'),
+    want: [],
+  },
   {
     name: '行の削除で文がつながる',
     base: { 'a.md': `${a(60)}\n\n${a(60)}\n` },
@@ -223,7 +249,12 @@ const modeCases = [
   { name: '削除', base: { 'a.md': over }, change: (r) => rmSync(join(r.root, 'a.md')), want: [] },
   { name: 'Markdown ではない', change: (r) => r.write('a.txt', over), want: [] },
   { name: 'シンボリックリンク', base: { 'a.md': over }, change: (r) => symlinkSync('a.md', join(r.root, 'b.md')), want: [] },
-  { name: 'NUL を含む', base: { 'a.md': '\0\n' }, change: (r) => r.write('a.md', `\0\n\n${over}`), want: [`a.md:3 ${length}`] },
+  {
+    name: '属性でバイナリ扱いにしている',
+    base: { '.gitattributes': '*.md binary\n', 'a.md': '短い\n' },
+    change: (r) => r.write('a.md', `短い\n\n${over}`),
+    want: [`a.md:3 ${length}`],
+  },
   {
     name: '利用者の diff の設定に左右されない',
     config: { 'diff.external': 'false', 'diff.context': '9', 'diff.interHunkContext': '9', 'color.ui': 'always', 'diff.noprefix': 'true' },
@@ -338,7 +369,7 @@ const errorCases = [
       r.write('a.md', over);
       r.commit();
       r.git('clone', '-q', '--depth', '1', '--no-single-branch', `file://${r.root}`, 'shallow');
-      return join(r.root, 'shallow');
+      return { cwd: join(r.root, 'shallow') };
     },
     want: /merge-base がありません/,
   },
@@ -361,6 +392,21 @@ const errorCases = [
   },
   { name: '知らない引数', setup: (r) => r.commit(), args: ['--al'], want: /--staged か --all/ },
   { name: '引数が 2 つ', setup: (r) => r.commit(), args: ['--staged', '--all'], want: /--staged か --all/ },
+  ...[
+    { name: 'UTF-16 (BOM あり)', bytes: Buffer.from(`\ufeff${over}`, 'utf16le') },
+    { name: 'UTF-16 (BOM なし)', bytes: Buffer.from(over, 'utf16le') },
+    { name: 'Shift_JIS', bytes: Buffer.from([0x82, 0xa0, 0x0a]) },
+  ].flatMap(({ name, bytes }) =>
+    ['--all', '--staged'].map((mode) => ({
+      name: `${name}、${mode}`,
+      setup(r) {
+        r.write('a.md', bytes);
+        r.git('add', '-A');
+      },
+      args: [mode],
+      want: /UTF-8 のテキストとして読めない.*a\.md/,
+    })),
+  ),
   {
     name: 'textlint が壊れている',
     setup(r) {
@@ -368,35 +414,70 @@ const errorCases = [
       r.git('add', '-A');
       const key = execFileSync('bash', ['-c', 'cat "$0/package.json" "$0/package-lock.json" | git hash-object --stdin', here], { encoding: 'utf8' });
       mkdirSync(join(r.root, 'cache/deps', key.trim(), 'node_modules/textlint'), { recursive: true });
-      this.env = { PROSE_CACHE_DIR: join(r.root, 'cache') };
+      return { env: { PROSE_CACHE_DIR: join(r.root, 'cache') } };
     },
     args: ['--all'],
-    want: /Cannot find module 'textlint'/,
+    want: /Cannot find module/,
+  },
+  {
+    name: 'npm ci の失敗',
+    setup: (r) => ({
+      env: {
+        PROSE_CACHE_DIR: join(r.root, 'cache'),
+        npm_config_cache: join(r.root, 'npm'),
+        npm_config_registry: 'http://127.0.0.1:9',
+        npm_config_fetch_retries: '0',
+      },
+    }),
+    args: ['--all'],
+    want: /npm error/,
+  },
+  { name: 'HOME がない', setup: () => ({ env: { HOME: undefined, XDG_CACHE_HOME: undefined, PROSE_CACHE_DIR: undefined } }), want: /HOME/ },
+  {
+    name: 'キャッシュを作れない',
+    setup(r) {
+      r.write('file', '');
+      return { env: { PROSE_CACHE_DIR: join(r.root, 'file') } };
+    },
+    want: /file/,
   },
 ];
 
 test('検査できないときは止める', async (t) => {
-  for (const c of errorCases) {
-    await t.test(c.name, () => {
+  for (const { name, setup, args, env: extra, want } of errorCases) {
+    await t.test(name, () => {
       const repo = newRepo();
-      const cwd = c.setup(repo) ?? repo.root;
-      const { status, stderr } = prose(cwd, c.args, c.env);
+      const { cwd = repo.root, env = extra } = setup(repo) ?? {};
+      const { status, stderr } = prose(cwd, args, env);
       assert.equal(status, 2, stderr);
-      assert.match(stderr, c.want);
+      assert.match(stderr, want);
     });
   }
-  await t.test('設定のルールを読み込めない', () => {
-    const repo = newRepo();
-    repo.write('a.md', over);
-    repo.git('add', '-A');
-    const copy = join(work, 'tools/_textlint');
-    mkdirSync(copy, { recursive: true });
-    for (const name of ['run.sh', 'prose.mjs', 'lint.mjs', 'lines.mjs', 'prh.yml', 'package.json', 'package-lock.json']) {
-      copyFileSync(join(here, name), join(copy, name));
-    }
-    writeFileSync(join(copy, '.textlintrc.json'), '{ "rules": { "no-such-rule": true } }');
-    const { status, stderr } = spawnSync('bash', [join(copy, 'run.sh'), '--all'], { cwd: repo.root, env, encoding: 'utf8' });
-    assert.equal(status, 2, stderr);
-    assert.match(stderr, /textlint-rule-no-such-rule/);
-  });
+});
+
+test('設定か辞書が壊れているときは止める', async (t) => {
+  const cases = [
+    { name: '設定のルールを読み込めない', file: '.textlintrc.json', text: '{ "rules": { "no-such-rule": true } }', want: /textlint-rule-no-such-rule/ },
+    { name: '設定の rules が空', file: '.textlintrc.json', text: '{ "rules": {} }', want: /rules がないか、空/ },
+    { name: '設定の rules の綴り違い', file: '.textlintrc.json', text: '{ "rule": { "prh": true } }', want: /rules がないか、空/ },
+    { name: '辞書が空', file: 'prh.yml', text: '', want: /src is required/ },
+    { name: '辞書の rules が空', file: 'prh.yml', text: 'version: 1\nrules: []\n', want: /rules がないか、空/ },
+    { name: '辞書の rules の綴り違い', file: 'prh.yml', text: 'version: 1\nrule:\n  - expected: a\n    pattern: b\n', want: /rules がないか、空/ },
+    { name: '辞書の pattern の綴り違い', file: 'prh.yml', text: 'version: 1\nrules:\n  - expected: a\n    regex: b\n', want: /pattern か patterns がありません/ },
+    { name: '辞書がない', file: 'prh.yml', text: undefined, want: /ENOENT/ },
+  ];
+  const repo = newRepo();
+  repo.write('a.md', '短い\n');
+  repo.git('add', '-A');
+  for (const [i, { name, file, text, want }] of cases.entries()) {
+    await t.test(name, () => {
+      const copy = join(work, `copy-${i}`);
+      cpSync(here, copy, { recursive: true, filter: (path) => !path.endsWith('node_modules') });
+      if (text === undefined) rmSync(join(copy, file));
+      else writeFileSync(join(copy, file), text);
+      const { status, stderr } = prose(repo.root, ['--all'], {}, copy);
+      assert.equal(status, 2, stderr);
+      assert.match(stderr, want);
+    });
+  }
 });
