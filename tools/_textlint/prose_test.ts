@@ -18,9 +18,9 @@ import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { TxtNodeRange } from '@textlint/ast-node-types'
 import {
+  addedFindings,
   type ChangedRange,
   changedRanges,
-  keptSentences,
   type LineRange,
   lineRange,
   touches,
@@ -156,8 +156,8 @@ test('文字の範囲がかかる行', async t => {
   }
 })
 
-test('変更前からある文', async t => {
-  // 文は 1 行に 1 つずつ並べ、残っているとみなした文の行番号を want に書く
+test('変更前にない指摘', async t => {
+  // 指摘は「文 位置」で書き、1 行に 1 つずつ並べる。want は出す指摘の行番号
   const cases: {
     name: string
     before: string[]
@@ -165,31 +165,63 @@ test('変更前からある文', async t => {
     changed: number[]
     want: number[]
   }[] = [
-    { name: '変更前にない', before: [], after: ['x'], changed: [1], want: [] },
-    { name: 'そのまま残る', before: ['x'], after: ['x'], changed: [1], want: [1] },
-    { name: '別の文', before: ['x'], after: ['y'], changed: [1], want: [] },
-    { name: '一部が同じ文', before: ['xy'], after: ['x', 'xyz'], changed: [1, 2], want: [] },
-    { name: '前に写す', before: ['x'], after: ['x', 'x'], changed: [1], want: [2] },
-    { name: '後ろに写す', before: ['x'], after: ['x', 'x'], changed: [2], want: [1] },
+    { name: '変更前にない', before: [], after: ['x 0'], changed: [1], want: [1] },
+    { name: '変えていない行', before: [], after: ['x 0'], changed: [], want: [] },
+    { name: 'そのまま残る', before: ['x 0'], after: ['x 0'], changed: [1], want: [] },
+    { name: '別の文', before: ['x 0'], after: ['y 0'], changed: [1], want: [1] },
+    {
+      name: '一部が同じ文',
+      before: ['xy 0'],
+      after: ['x 0', 'xyz 0'],
+      changed: [1, 2],
+      want: [1, 2],
+    },
+    {
+      name: '同じ文の別の位置',
+      before: ['x 1'],
+      after: ['x 0', 'x 1'],
+      changed: [1, 2],
+      want: [1],
+    },
+    { name: '前に写す', before: ['x 0'], after: ['x 0', 'x 0'], changed: [1], want: [1] },
+    { name: '後ろに写す', before: ['x 0'], after: ['x 0', 'x 0'], changed: [2], want: [2] },
     {
       name: '2 つを 3 つに',
-      before: ['x', 'x'],
-      after: ['x', 'x', 'x'],
+      before: ['x 0', 'x 0'],
+      after: ['x 0', 'x 0', 'x 0'],
       changed: [1],
-      want: [2, 3],
+      want: [1],
     },
-    { name: '2 つを 1 つに', before: ['x', 'x'], after: ['x'], changed: [1], want: [1] },
-    { name: '並べ替え', before: ['x', 'y'], after: ['y', 'x'], changed: [1, 2], want: [1, 2] },
+    {
+      name: '2 つのうち 1 つの行を変える',
+      before: ['x 0', 'x 0'],
+      after: ['x 0', 'x 0'],
+      changed: [1],
+      want: [],
+    },
+    { name: '2 つを 1 つに', before: ['x 0', 'x 0'], after: ['x 0'], changed: [1], want: [] },
+    { name: '並べ替え', before: ['x 0', 'y 0'], after: ['y 0', 'x 0'], changed: [1, 2], want: [] },
   ]
+  const parse = (findings: string[], ruleId = 'prh') =>
+    findings.map((finding, i) => {
+      const [text = '', offset] = finding.split(' ')
+      return {
+        ruleId,
+        offset: Number(offset),
+        sentence: { text, lines: { first: i + 1, last: i + 1 } },
+      }
+    })
+  const added = (...args: Parameters<typeof addedFindings>) =>
+    addedFindings(...args).map(({ sentence }) => sentence.lines.first)
   for (const { name, before, after, changed, want } of cases) {
     await t.test(name, () => {
-      const sentences = (texts: string[]) =>
-        texts.map((text, i) => ({ text, lines: { first: i + 1, last: i + 1 } }))
       const ranges = changed.map(line => ({ first: line, last: line }))
-      const kept = keptSentences(sentences(after), sentences(before), ranges)
-      assert.deepEqual([...kept].map(({ lines }) => lines.first).toSorted(), want)
+      assert.deepEqual(added(parse(after), parse(before), ranges), want)
     })
   }
+  await t.test('同じ文の別のルール', () =>
+    assert.deepEqual(added(parse(['x 0']), parse(['x 0'], length), [{ first: 1, last: 1 }]), [1]),
+  )
 })
 
 const a = (length: number) => 'あ'.repeat(length)
@@ -666,6 +698,78 @@ const modeCases: ModeCase[] = [
     change: (r: Repo) => r.write('a.md', `${after}\n`),
     want,
   })),
+  // 変更前に同じ文があっても、指摘がなかったなら出す
+  ...[
+    {
+      name: '引用を本文に移す',
+      before: '> 手元でコマンドを流す。\n',
+      after: '手元でコマンドを流す。\n',
+      want: ['a.md:1 prh'],
+    },
+    {
+      name: '表のセルを本文に移す',
+      before: `| 表 |\n| --- |\n| ${a(130)} |\n`,
+      after: `${a(130)}\n`,
+      want: [`a.md:1 ${length}`],
+    },
+    {
+      name: '見出しを本文に移す',
+      before: `# ${a(120)}\n`,
+      after: `${a(120)}\n`,
+      want: [`a.md:1 ${length}`],
+    },
+    {
+      name: '表のセルの、言い換えのある長い文を本文に移す',
+      before: `| 表 |\n| --- |\n| 版を${a(120)} |\n`,
+      after: `版を${a(120)}\n`,
+      want: [`a.md:1 ${length}`],
+    },
+    {
+      name: '前の文を変えて、辞書に一致するようにする',
+      before: '終わった！版を上げる。\n',
+      after: '終わった。版を上げる。\n',
+      want: ['a.md:1 prh'],
+    },
+    {
+      name: '前の文を変えて、2 つある語の両方が辞書に一致するようにする',
+      before: '終わった！版を上げ、\n版を下げる。\n',
+      after: '終わった。版を上げ、\n版を下げる。\n',
+      want: ['a.md:1 prh'],
+    },
+    {
+      name: '指摘のある文を残し、同じ文の引用を本文に移す',
+      before: 'テストを流す。\n\n> テストを流す。\n',
+      after: 'テストを流す。\n\nテストを流す。\n',
+      want: ['a.md:3 prh'],
+    },
+  ].map(({ name, before, after, want }) => ({
+    name,
+    base: { 'a.md': before },
+    change: (r: Repo) => r.write('a.md', after),
+    want,
+  })),
+  // 1 つの文に、長さの指摘と同じ語の指摘 2 つがある
+  ...[
+    { name: '残して文を足す', after: (x: string) => `${x}足した。`, want: [] },
+    {
+      name: '写す',
+      after: (x: string) => `${x}\n${x}`,
+      want: [`a.md:2 ${length}`, 'a.md:2 prh', 'a.md:2 prh'],
+    },
+    {
+      name: '変える',
+      after: (x: string) => `また${x}`,
+      want: [`a.md:1 ${length}`, 'a.md:1 prh', 'a.md:1 prh'],
+    },
+  ].map(({ name, after, want }) => {
+    const sentence = `版を上げ、版を下げる${a(100)}。`
+    return {
+      name: `指摘が 3 つある文を${name}`,
+      base: { 'a.md': `${sentence}\n` },
+      change: (r: Repo) => r.write('a.md', `${after(sentence)}\n`),
+      want,
+    }
+  }),
   {
     name: '文の後ろに空白と <br> を足す',
     base: { 'a.md': '版を上げる\n' },
@@ -674,8 +778,9 @@ const modeCases: ModeCase[] = [
   },
   {
     name: 'リストの階層だけを変える',
-    base: { 'a.md': `- 短い\n- ${a(60)}\n  ${a(60)}\n` },
-    change: r => r.write('a.md', `- 短い\n  - ${a(60)}\n    ${a(60)}\n`),
+    base: { 'a.md': `- 短い\n- ${a(60)}\n  ${a(60)}\n- 手元で\n  テストを流す\n` },
+    change: r =>
+      r.write('a.md', `- 短い\n  - ${a(60)}\n    ${a(60)}\n  - 手元で\n    テストを流す\n`),
     want: [],
   },
   {

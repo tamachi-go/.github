@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { type ChangedRange, changedRanges, keptSentences, touches } from './lines.ts'
+import { addedFindings, type ChangedRange, changedRanges, touches } from './lines.ts'
 import { createProseLinter, type Finding, type ProseLinter } from './lint.ts'
 
 class ProseError extends Error {}
@@ -171,15 +171,14 @@ async function check({ path, read, changes }: Target, lint: ProseLinter): Promis
   const text = decode(read())
   if (text === undefined)
     throw new ProseError(`UTF-8 のテキストとして読めないので検査できません: ${path}`)
-  const { findings, sentences } = await lint(text)
+  const findings = await lint(text)
   if (!changes) return findings
   const touched = findings.filter(({ sentence }) => touches(sentence.lines, changes.ranges))
   if (touched.length === 0 || !changes.readBefore) return touched
-  // 文字コードを UTF-8 に直す変更を止めないよう、変更前が UTF-8 でなければ、残っている文はないとみなす
+  // 文字コードを UTF-8 に直す変更を止めないよう、変更前が UTF-8 でなければ、同じ指摘はないとみなす
   const before = decode(changes.readBefore())
   if (before === undefined) return touched
-  const kept = keptSentences(sentences, (await lint(before)).sentences, changes.ranges)
-  return touched.filter(({ sentence }) => !kept.has(sentence))
+  return addedFindings(findings, await lint(before), changes.ranges)
 }
 
 async function main([modulesDir, ...args]: string[]): Promise<number> {

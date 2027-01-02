@@ -3,6 +3,8 @@ import type { TxtNodeRange } from '@textlint/ast-node-types'
 // 1 始まりの行番号で、両端を含む
 export type LineRange = { first: number; last: number }
 export type Sentence = { text: string; lines: LineRange }
+// sentence は指摘を含む文、offset は sentence.text の先頭から数えた指摘の位置
+export type SentenceFinding = { ruleId: string; offset: number; sentence: Sentence }
 export type ChangedRange = LineRange & { joined?: true }
 
 // git diff -U0 のハンク見出しから、新しい側で変わった範囲を返す
@@ -29,25 +31,25 @@ export function touches(sentence: LineRange, ranges: readonly ChangedRange[]): b
   )
 }
 
-// 変更前のファイルにもそのままある文を返す
-export function keptSentences(
-  sentences: readonly Sentence[],
-  before: readonly Sentence[],
+// 変わった範囲の文の指摘のうち、変更前の同じ文に同じ指摘がないものを返す
+export function addedFindings<T extends SentenceFinding>(
+  findings: readonly T[],
+  before: readonly SentenceFinding[],
   ranges: readonly ChangedRange[],
-): Set<Sentence> {
+): T[] {
+  const keyOf = ({ ruleId, offset, sentence }: SentenceFinding) =>
+    JSON.stringify([ruleId, offset, sentence.text])
   const rest = new Map<string, number>()
-  for (const { text } of before) rest.set(text, (rest.get(text) ?? 0) + 1)
-  const kept = new Set<Sentence>()
-  // 同じ文を写して増やしたときに、写した側の文が残るよう、変えていない行の文から先に対応づける
-  for (const changed of [false, true]) {
-    for (const sentence of sentences) {
-      const count = rest.get(sentence.text) ?? 0
-      if (count === 0 || touches(sentence.lines, ranges) !== changed) continue
-      rest.set(sentence.text, count - 1)
-      kept.add(sentence)
-    }
+  for (const finding of before) rest.set(keyOf(finding), (rest.get(keyOf(finding)) ?? 0) + 1)
+  const takeBefore = (finding: T): boolean => {
+    const count = rest.get(keyOf(finding)) ?? 0
+    if (count > 0) rest.set(keyOf(finding), count - 1)
+    return count > 0
   }
-  return kept
+  const isTouched = ({ sentence }: T) => touches(sentence.lines, ranges)
+  // 同じ文を写して増やしたときに写した側を指摘するため、変えていない行の指摘を先に対応づける
+  for (const finding of findings) if (!isTouched(finding)) takeBefore(finding)
+  return findings.filter(finding => isTouched(finding) && !takeBefore(finding))
 }
 
 // 文字の範囲 [start, end) がかかる行。前後の空白と改行は、隣の行まで対象にしないよう除く

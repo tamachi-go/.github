@@ -19,7 +19,7 @@ import type {
   TextlintRuleOptions,
   TextlintRuleReporter,
 } from '@textlint/types'
-import { type LineRange, lineRange, type Sentence } from './lines.ts'
+import { type LineRange, lineRange, type SentenceFinding } from './lines.ts'
 
 type Syntax = typeof ASTNodeTypes
 type TextlintConfig = {
@@ -29,9 +29,9 @@ type TextlintConfig = {
   }
 }
 
-// first・last は指摘の行、sentence は指摘を含む文
-export type Finding = LineRange & { ruleId: string; message: string; sentence: Sentence }
-export type ProseLinter = (text: string) => Promise<{ findings: Finding[]; sentences: Sentence[] }>
+// first・last は指摘の行
+export type Finding = LineRange & SentenceFinding & { message: string }
+export type ProseLinter = (text: string) => Promise<Finding[]>
 
 const here = dirname(fileURLToPath(import.meta.url))
 const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
@@ -274,30 +274,26 @@ export function createProseLinter(modulesDir: string): ProseLinter {
     ranges.length = 0
     const { messages } = await linter.lintText(text, 'text.md')
     // 字下げは文に含めない。リストの階層だけを変えたときに、文を変えたとみなさないため
-    const sentenceOf = (range: TxtNodeRange): Sentence => ({
-      text: text
-        .slice(...range)
+    const normalized = (start: number, end: number) =>
+      text
+        .slice(start, end)
         .trim()
-        .replace(/\s*\n\s*/g, '\n'),
-      lines: lineRange(text, range),
-    })
-    const sentences = ranges.map(range => ({ range, sentence: sentenceOf(range) }))
+        .replace(/\s*\n\s*/g, '\n')
     const findings = messages
       // 100 字は日本語の文の目安なので、英語だけの文には当てはめない
       .filter(
         ({ ruleId, range }) => ruleId !== 'sentence-length' || japanese.test(text.slice(...range)),
       )
       .map(({ ruleId, message, range }) => {
-        const found = sentences.find(
-          ({ range: [start, end] }) => start <= range[0] && range[0] < end,
-        )
+        const sentence = ranges.find(([start, end]) => start <= range[0] && range[0] < end) ?? range
         return {
           ruleId,
-          message: `${message} ${excerpt(text, ruleId, range, found?.range ?? range)}`,
+          message: `${message} ${excerpt(text, ruleId, range, sentence)}`,
           ...lineRange(text, range),
-          sentence: found?.sentence ?? sentenceOf(range),
+          offset: normalized(sentence[0], range[0]).length,
+          sentence: { text: normalized(...sentence), lines: lineRange(text, sentence) },
         }
       })
-    return { findings, sentences: sentences.map(({ sentence }) => sentence) }
+    return findings
   }
 }
