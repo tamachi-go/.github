@@ -1,0 +1,38 @@
+import type { TxtNodeRange } from '@textlint/ast-node-types'
+
+// 1 始まりの行番号で、両端を含む
+export type LineRange = { first: number; last: number }
+export type ChangedRange = LineRange & { joined?: true }
+
+// git diff -U0 のハンク見出しから、新しい側で変わった範囲を返す
+// 削除だけのハンクでは行が残らないので、つながった 2 行の組を { first: 直前の行, last: 直後の行, joined: true } で表す
+export function changedRanges(patch: string): ChangedRange[] {
+  const ranges: ChangedRange[] = []
+  for (const [, start, count] of patch.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const first = Number(start)
+    const length = count === undefined ? 1 : Number(count)
+    ranges.push(
+      length === 0 ? { first, last: first + 1, joined: true } : { first, last: first + length - 1 },
+    )
+  }
+  return ranges
+}
+
+// 複数行にわたる文は、途中の 1 行だけが変わっても対象にする
+// 行の削除は、削除した箇所をまたぐ文だけを対象にする
+export function touches(sentence: LineRange, ranges: readonly ChangedRange[]): boolean {
+  return ranges.some(r =>
+    r.joined
+      ? sentence.first <= r.first && r.last <= sentence.last
+      : sentence.first <= r.last && r.first <= sentence.last,
+  )
+}
+
+// 文字の範囲 [start, end) がかかる行。前後の空白と改行は、隣の行まで対象にしないよう除く
+export function lineRange(text: string, [start, end]: TxtNodeRange): LineRange {
+  const body = text.slice(start, end)
+  const from = start + (body.length - body.trimStart().length)
+  const to = Math.max(from, start + body.trimEnd().length - 1)
+  const lineAt = (offset: number) => text.slice(0, offset).split('\n').length
+  return { first: lineAt(from), last: lineAt(to) }
+}

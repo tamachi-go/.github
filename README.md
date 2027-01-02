@@ -10,6 +10,7 @@ orgsの情報と、org の各リポジトリで共有する設定をまとめる
 | [workflow-templates/](./workflow-templates/)   | org のワークフローテンプレート (cSpell)                                                                                |
 | [tools/\_cspell/](./tools/_cspell/)            | org の各リポジトリが使う cSpell の版 (`package.json`・`package-lock.json`) と調べ方 (`run.sh`・`spell.sh`・`clean.sh`) |
 | [tools/spell.sh](./tools/spell.sh)             | 各リポジトリに写す入口。`SPELL_SHA` のコミットの `tools/_cspell` を取ってきて流す                                      |
+| [tools/\_textlint/](./tools/_textlint/)        | 日本語の Markdown を検査する textlint の設定・辞書・スクリプト                                                         |
 
 ## セットアップ
 
@@ -24,6 +25,8 @@ mise exec -- lefthook install  # Git フックを設定
 
 `mise run spell` は Git と bash を使います。リポジトリ全体を見るときは `mise run spell`、ファイルを指定するときは `mise run spell -- <files>` をリポジトリ直下で実行します (ファイルはリポジトリ直下からのパスで渡します)。見るファイル・作業ツリーとの関係・キャッシュの場所と壊れたときは [docs/cspell.md](./docs/cspell.md#mise-run-spell-の動き) にあります。
 
+コミット時には、ステージした Markdown の変更行も [textlint](https://textlint.org) で検査します。手元で実行するときは `mise run prose` です。使い方と辞書の足し方は [docs/textlint.md](./docs/textlint.md) にあります。
+
 ## cSpell のワークフローテンプレート
 
 [workflow-templates/cspell.yml](./workflow-templates/cspell.yml) は org のワークフローテンプレートです。各リポジトリは `mise.toml` の `SPELL_SHA` に固定したこのリポジトリのコミットの `tools/_cspell` を取ってきて使います。各リポジトリに置くもの、版の上げ方、レビューで注意して見るものは [docs/cspell.md](./docs/cspell.md#cspell-のワークフローテンプレート) にあります。
@@ -31,6 +34,7 @@ mise exec -- lefthook install  # Git フックを設定
 ## docs
 
 - [docs/cspell.md](./docs/cspell.md): `mise run spell` の動き、cSpell のワークフローテンプレートと各リポジトリに置くもの、cSpell の版と調べ方を変えるとき (`SPELL_SHA` の確かめとその限界)
+- [docs/textlint.md](./docs/textlint.md): `mise run prose` の使い方、辞書の足し方、誤検知したときの対処
 - [docs/renovate.md](./docs/renovate.md): Renovate の共通設定と、Dependabot との分担、待ち期間と自動でマージする更新
 - [docs/new-repo.md](./docs/new-repo.md): 新しく作る・公開するリポジトリのチェックリスト、private から public にするとき
 

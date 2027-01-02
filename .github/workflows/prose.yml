@@ -1,0 +1,85 @@
+name: Prose
+
+# あとで必須チェックにできるよう、paths で絞らずに毎回起動し、関係するファイルが変わっていなければすぐ成功で終わる
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  prose:
+    runs-on: ubuntu-latest
+    # npm ci などが止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 15
+    steps:
+      # PR の base と比べるのに履歴が要る
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check for relevant changes
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          status=0
+          git diff --quiet "$BASE" HEAD -- ':(icase)*.md' tools/_textlint tools/_cspell/clean.sh mise.toml .github/workflows/prose.yml || status=$?
+          case $status in
+          0)
+            echo "Markdown と検査の仕組みは変わっていないので、検査せずに終わります"
+            echo "relevant=false" >>"$GITHUB_OUTPUT"
+            ;;
+          1) echo "relevant=true" >>"$GITHUB_OUTPUT" ;;
+          # 比べられなかったときは、省略せずに落とす
+          *) exit "$status" ;;
+          esac
+      - uses: jdx/mise-action@v5.7.0
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          version: 2026.12.14
+      # main 以外に向けた PR では、向け先のブランチから変えた行だけを見る
+      - run: mise run prose
+        if: steps.changes.outputs.relevant == 'true'
+        env:
+          PROSE_BASE: ${{ github.event.pull_request.base.sha }}
+  test:
+    name: Test the checker
+    runs-on: ubuntu-latest
+    # prose と同じ理由
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check for relevant changes
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          status=0
+          # prose の判定にない .editorconfig は oxfmt が、.gitignore は oxfmt と oxlint が読む
+          git diff --quiet "$BASE" HEAD -- ':(icase)*.md' tools/_textlint tools/_cspell/clean.sh mise.toml .editorconfig .gitignore .github/workflows/prose.yml || status=$?
+          case $status in
+          0)
+            echo "Markdown と検査の仕組みは変わっていないので、検査せずに終わります"
+            echo "relevant=false" >>"$GITHUB_OUTPUT"
+            ;;
+          1) echo "relevant=true" >>"$GITHUB_OUTPUT" ;;
+          # 比べられなかったときは、省略せずに落とす
+          *) exit "$status" ;;
+          esac
+      - uses: jdx/mise-action@v5.7.0
+        if: steps.changes.outputs.relevant == 'true'
+        with:
+          version: 2026.12.14
+      - run: mise run ts:lint
+        if: steps.changes.outputs.relevant == 'true'
+      - run: mise run ts:fmt:check
+        if: steps.changes.outputs.relevant == 'true'
+      # Node.js は型を検査せずに実行するので、型の誤りはここで止める
+      - run: mise run ts:typecheck
+        if: steps.changes.outputs.relevant == 'true'
+      - if: steps.changes.outputs.relevant == 'true'
+        run: node --test tools/_textlint/prose_test.ts

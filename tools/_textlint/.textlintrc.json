@@ -1,0 +1,12 @@
+{
+  "rules": {
+    "sentence-length": {
+      "max": 100,
+      "skipUrlStringLink": false,
+      "skipPatterns": ["/https?:\\/\\/[!-~]+/g"]
+    },
+    "prh": {
+      "rulePaths": ["prh.yml"]
+    }
+  }
+}

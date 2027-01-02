@@ -6,3 +6,31 @@ pre-commit:
     cspell:
       # CI と同じ cspell (tamachi-go/.github の tools/_cspell の package-lock.json) で見る
       run: mise run spell -- {staged_files}
+    prose:
+      run: mise run prose -- --staged
+    # ts-lint・ts-typecheck・ts-fmt-check は、変わったファイルだけでなく tools/_textlint 全体を見る。ts-* の依存は mise の ts:deps が先に入れる
+    ts-lint:
+      root: tools/_textlint/
+      glob:
+        - '*.ts'
+        - '*.oxlintrc.json'
+      run: mise run ts:lint
+    ts-typecheck:
+      root: tools/_textlint/
+      glob:
+        - '*.ts'
+        - '*tsconfig.json'
+      run: mise run ts:typecheck
+    # 整形し直してステージするのは、ステージしたファイルだけ
+    ts-fmt:
+      priority: 1
+      root: tools/_textlint/
+      glob: '*.ts'
+      run: mise run ts:deps && mise exec -- node_modules/.bin/oxfmt {staged_files}
+      stage_fixed: true
+    # 設定を変えると、ステージしていないファイルの書式も変わりうる
+    ts-fmt-check:
+      priority: 2
+      root: tools/_textlint/
+      glob: '*.oxfmtrc.json'
+      run: mise run ts:fmt:check

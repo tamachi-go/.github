@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: SPELL_CACHE_DIR=<dir> clean.sh
 #
+# tools/_textlint/run.sh も、自分のキャッシュの掃除に使う
 # run.sh が毎回流し、SPELL_CACHE_DIR の使わなくなったものを消す。.github の main が変わるたびに <sha>/ が、cspell の版が上がるたびに deps/ が増えていくため
 #   - tools/spell.sh が取ってきた <sha>/ (名前が 40 桁の sha のディレクトリ) で、30 日以上使っていないもの (使うたびに tools/spell.sh が時刻を進めている)
 #       tmp/ に mv してから消す。消している途中の <sha>/ を tools/spell.sh が公開済みとみて読まないため

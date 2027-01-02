@@ -1,7 +1,7 @@
 # 開発ツールのバージョンはここで一元管理する (Renovate の mise manager が更新する)
 [tools]
 lefthook = "2.3.3"
-node = "26.15.1" # tools/_cspell の npm ci と cspell
+node = "26.15.1" # tools/_cspell・tools/_textlint の npm ci と、cspell・textlint
 
 # cspell の版は tools/_cspell の package.json と package-lock.json で固定する (Renovate の npm manager が更新する)
 # 各リポジトリは tools/spell.sh で、自分の mise.toml の SPELL_SHA に固定したこのリポジトリのコミットの tools/_cspell を取ってきて使う。ここは PR の変更を自分の CI で試せるよう、作業ツリーのものを直接呼ぶ
@@ -10,3 +10,54 @@ node = "26.15.1" # tools/_cspell の npm ci と cspell
 [tasks.spell]
 description = "cspell でスペルチェックする (引数なしで追跡しているファイル全体、引数でファイルを指定)"
 run = "bash tools/_cspell/run.sh"
+
+# textlint・ルールと、ts:* のタスクで使う道具のバージョンは tools/_textlint の package.json と package-lock.json で固定する
+[tasks.prose]
+description = "Markdown の日本語を textlint で検査する (引数なしで main から変更した行、--staged でステージした行、--all で全体)"
+run = "bash tools/_textlint/run.sh"
+
+# tools/_textlint の TypeScript の lint・整形・型検査に使う依存を入れる。lock などが変わったときだけ入れ直す
+# mise run prose はこの node_modules を使わない (tools/_textlint/run.sh)
+[tasks."ts:deps"]
+hide = true
+dir = "tools/_textlint"
+# 同時に実行すると、npm ci が成功しても一部が欠けることがある。欠けたら .package-lock.json を消し、次の実行で入れ直させる
+run = '''
+{
+  npm ci --include=dev --ignore-scripts --no-audit --no-fund &&
+    npm ls --all >/dev/null &&
+    node_modules/.bin/oxlint --version >/dev/null &&
+    node_modules/.bin/oxfmt --version >/dev/null &&
+    node_modules/.bin/tsc --version >/dev/null
+} || {
+  rm -f node_modules/.package-lock.json
+  echo "ts:deps: 依存を入れられませんでした。実行し直してください" >&2
+  exit 1
+}
+'''
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json", "node_modules/.bin/oxlint", "node_modules/.bin/oxfmt", "node_modules/.bin/tsc"]
+
+[tasks."ts:lint"]
+description = "tools/_textlint の TypeScript を oxlint で検査する"
+dir = "tools/_textlint"
+depends = ["ts:deps"]
+run = "node_modules/.bin/oxlint --max-warnings 0"
+
+[tasks."ts:fmt"]
+description = "tools/_textlint の TypeScript を oxfmt で整形する"
+dir = "tools/_textlint"
+depends = ["ts:deps"]
+run = "node_modules/.bin/oxfmt '**/*.ts'"
+
+[tasks."ts:fmt:check"]
+description = "tools/_textlint の TypeScript が oxfmt で整形されているかを検査する"
+dir = "tools/_textlint"
+depends = ["ts:deps"]
+run = "node_modules/.bin/oxfmt --check '**/*.ts'"
+
+[tasks."ts:typecheck"]
+description = "tools/_textlint の TypeScript を型検査する"
+dir = "tools/_textlint"
+depends = ["ts:deps"]
+run = "node_modules/.bin/tsc"
