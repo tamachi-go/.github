@@ -1,0 +1,62 @@
+# textlint
+
+日本語の Markdown を [textlint](https://textlint.org) で検査します。コミット時 (lefthook) と PR の CI (`Prose` ワークフロー) で動きます。
+
+## 使い方
+
+```sh
+mise run prose              # main との merge-base から変更した行
+mise run prose -- --staged  # ステージした行 (lefthook が使う)
+mise run prose -- --all     # 追跡しているファイル全体
+```
+
+- 対象は拡張子が `.md` のファイルです。既存の文にも指摘が残っているので、ふだんは変更した行だけを検査します。
+- 複数行にわたる文は、1 行だけを変えても文全体を検査します。
+- 引数なしのときは、コミットしていない変更と、まだ `git add` していない新しいファイルも検査します。
+- main 以外と比べるときは、環境変数 `PROSE_BASE` にコミットかブランチを指定します。
+- 終了コードは、指摘があれば 1、検査できなければ 2 です。比べるコミットがない浅い clone なども 2 で止まります。
+
+## ルール
+
+設定は [tools/\_textlint/.textlintrc.json](../tools/_textlint/.textlintrc.json) にあります。
+
+| ルール                       | 指摘するもの                                               |
+| ---------------------------- | ---------------------------------------------------------- |
+| `sentence-length`            | 100 字を超える文                                           |
+| `ja-no-redundant-expression` | 「することができる」などの冗長な表現                       |
+| `prh`                        | 辞書 [prh.yml](../tools/_textlint/prh.yml) にある言い換え |
+
+`sentence-length` は次のように数えます。
+
+- `<br>` と強制改行 (行末の空白 2 つなど) は文の区切りとして扱います。ただの改行では区切りません。
+- URL は数えません。リンクの文字列とインラインコードは数えます。
+- 表・引用と、英語だけの文は対象外です。
+
+## 辞書の足し方
+
+1. `tools/_textlint/prh.yml` の `rules` に、言い換え先 (`expected`) と正規表現 (`pattern`) を足します。
+2. `tools/_textlint/prose_test.mjs` の `textCases` に、指摘する例と指摘しない例を足します。
+3. `mise exec -- node --test tools/_textlint/prose_test.mjs` を実行します。
+4. `mise run prose -- --all` で、既存の文への誤検知がないかを見ます。
+
+前後の言葉から意味が決まる形だけを足してください。たとえば「流す」は、コマンドやテストが目的語のときだけ指摘します。
+
+## 誤検知したとき
+
+指摘を行ごとに無効にする書き方は用意していません。
+
+- 辞書の誤検知は、`prh.yml` のパターンを狭め、その文を指摘しない例としてテストに足します。
+- 言葉そのものを説明する文では、その言葉をインラインコードにすると指摘されません。
+- 長さの指摘は、文を分けるか箇条書きにします。
+
+## バージョンを変えるとき
+
+textlint とルールのバージョンは `tools/_textlint` の `package.json` と `package-lock.json` だけに書きます。更新は cSpell と同じく Renovate が行います ([Renovate の共通設定](./renovate.md))。
+
+手元で lock を作り直すときは、`tools/_textlint` の `node_modules` と `package-lock.json` を消してから次を実行します。公開から 7 日たっていないバージョンを入れないためのオプションを付けています。
+
+```sh
+cd tools/_textlint && mise exec -- npm install --ignore-scripts --no-audit --no-fund --min-release-age=7
+```
+
+依存は `${XDG_CACHE_HOME:-$HOME/.cache}/tamachi-go/textlint` に入ります。壊れて毎回失敗するときは、このディレクトリを消してください。
