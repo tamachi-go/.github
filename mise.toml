@@ -1,3 +1,7 @@
+[settings]
+lockfile = true
+lockfile_platforms = ["macos-arm64", "linux-x64"] # 手元と CI
+
 # 開発ツールのバージョンはここで一元管理する (Renovate の mise manager が更新する)
 [tools]
 lefthook = "2.3.3"

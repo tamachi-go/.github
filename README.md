@@ -23,6 +23,8 @@ mise install                   # lefthook・Node.js・shellcheck・shfmt・actio
 mise exec -- lefthook install  # Git フックを設定
 ```
 
+`mise.toml` のツールの配布元とチェックサムは `mise.lock` に固定しています。`mise.toml` のツールのバージョンを手で変えたら、`mise lock` を実行して `mise.lock` も一緒にコミットします。Renovate の PR では、Renovate が両方を更新します。
+
 `mise run spell` は Git と bash を使います。リポジトリ全体を見るときは `mise run spell`、ファイルを指定するときは `mise run spell -- <files>` をリポジトリ直下で実行します (ファイルはリポジトリ直下からのパスで渡します)。見るファイル・作業ツリーとの関係・キャッシュの場所と壊れたときは [docs/cspell.md](./docs/cspell.md#mise-run-spell-の動き) にあります。
 
 コミット時には、ステージした Markdown の変更行も [textlint](https://textlint.org) で検査します。手元で実行するときは `mise run prose` です。使い方と辞書の足し方は [docs/textlint.md](./docs/textlint.md) にあります。

@@ -1,6 +1,8 @@
 # mise: 個人用の mise 設定・秘密情報をコミットしないため
 mise.local.toml
 .mise.local.toml
+mise.local.lock
+.mise.local.lock
 
 # tools/_cspell と tools/_textlint の lock を作り直す手順 (docs/cspell.md、docs/textlint.md) の npm install と、mise run ts:deps が作る
 /tools/_cspell/node_modules/
