@@ -4,7 +4,17 @@ on:
   push:
     branches:
       - main
+    paths:
+      - '**/*.sh'
+      - '.editorconfig'
+      - 'mise.toml'
+      - '.github/workflows/shell.yml'
   pull_request:
+    paths:
+      - '**/*.sh'
+      - '.editorconfig'
+      - 'mise.toml'
+      - '.github/workflows/shell.yml'
 
 permissions:
   contents: read

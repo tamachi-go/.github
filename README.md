@@ -27,7 +27,7 @@ mise exec -- lefthook install  # Git フックを設定
 
 コミット時には、ステージした Markdown の変更行も [textlint](https://textlint.org) で検査します。手元で実行するときは `mise run prose` です。使い方と辞書の足し方は [docs/textlint.md](./docs/textlint.md) にあります。
 
-シェルスクリプトは shellcheck と shfmt で、ワークフローとそのテンプレートは actionlint で検査します。コミット時には、対応するファイルをステージしたときだけ実行し、シェルスクリプトの書式は自動で整形します。CI では毎回すべて検査します。手元では次を実行します。
+シェルスクリプトは shellcheck と shfmt で、ワークフローとそのテンプレートは actionlint で検査します。コミット時には、対応するファイルをステージしたときだけ実行し、シェルスクリプトの書式は自動で整形します。CI では、関係するファイルが変わったときにすべて検査します。手元では次を実行します。
 
 ```sh
 mise run sh:lint     # shellcheck
