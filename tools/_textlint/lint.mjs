@@ -43,25 +43,69 @@ function perLine(rule) {
 function markStart(rule) {
   return (context, options) => {
     const { Code, Paragraph, Header, TableCell } = context.Syntax;
-    const mark = (node) => {
+    const mark = (node, step) => {
       const { parent } = node;
       if (!parent) return '';
-      const previous = parent.children[parent.children.indexOf(node) - 1];
-      if (previous) return previous.type === Code ? '`' : isBreak(previous, context.Syntax) ? '。' : '';
-      return [Paragraph, Header, TableCell].includes(parent.type) ? '。' : mark(parent);
+      const next = parent.children[parent.children.indexOf(node) + step];
+      if (next) return next.type === Code ? '`' : isBreak(next, context.Syntax) ? '。' : '';
+      return [Paragraph, Header, TableCell].includes(parent.type) ? '。' : mark(parent, step);
     };
     const marked = Object.create(context, {
-      getSource: { value: (node) => mark(node) + context.getSource(node) },
+      getSource: { value: (node) => mark(node, -1) + context.getSource(node) },
       report: {
         value: (node, { message, index }) =>
-          context.report(node, new context.RuleError(message, { index: index - mark(node).length })),
+          context.report(node, new context.RuleError(message, { index: index - mark(node, -1).length })),
       },
     });
     return rule.linter(marked, options);
   };
 }
 
-const wrappers = { 'sentence-length': perLine, prh: markStart };
+// 文字列の value から字下げ・引用の記号・エスケープなどが落ちた箇所で区切り、どの部分も value と原文の位置が 1 対 1 になるようにする
+function alignToSource(node) {
+  if (node.children) return { ...node, parent: node.parent, children: node.children.flatMap(alignToSource) };
+  const { raw, value } = node;
+  if (node.type !== 'Str' || raw === value) return [node];
+  const parts = [];
+  let from = 0;
+  for (let to = 0; to < value.length; ) {
+    const entity = /^&#?\w+;/.exec(raw.slice(from))?.[0];
+    const decoded = entity !== undefined && !value.startsWith(entity, to);
+    if (!decoded && from < raw.length && raw[from] !== value[to]) {
+      from++;
+      continue;
+    }
+    const char = decoded ? String.fromCodePoint(value.codePointAt(to)) : value[to];
+    const length = decoded ? entity.length : 1;
+    const last = parts.at(-1);
+    if (last && last.to === from && !decoded) {
+      last.value += char;
+      last.to += length;
+    } else {
+      parts.push({ value: char, from, to: from + length });
+    }
+    from += length;
+    to += char.length;
+  }
+  return parts.map((part) => ({
+    ...node,
+    parent: node.parent,
+    value: part.value,
+    raw: raw.slice(part.from, part.to),
+    range: [node.range[0] + part.from, node.range[0] + part.to],
+  }));
+}
+
+// ja-no-redundant-expression は value をつなげた文字列で探し、見つけた位置を原文に直すときに落ちた文字を数えないので、行がずれる
+function alignPositions(rule) {
+  return (context, options) => {
+    const handlers = rule.linter(context, options);
+    const { Paragraph } = context.Syntax;
+    return { ...handlers, [Paragraph]: (node) => handlers[Paragraph](alignToSource(node)) };
+  };
+}
+
+const wrappers = { 'sentence-length': perLine, 'ja-no-redundant-expression': alignPositions, prh: markStart };
 
 // 何も指摘せず、文の範囲を ranges に集めるルール
 function collectSentences(splitAST, ranges) {
@@ -119,7 +163,7 @@ export function createProseLinter(modulesDir) {
     }),
   });
 
-  // scope は、指摘を含む文の行。変更した行と重なるかは、指摘の行ではなくこちらで決める
+  // 変更した行と重なるかは、指摘の行ではなく、指摘を含む文の行 (scope) で決める
   return async (text) => {
     sentences.length = 0;
     const { messages } = await linter.lintText(text, 'text.md');
