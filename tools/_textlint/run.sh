@@ -11,7 +11,7 @@ set -eu -o pipefail
 
 # 終了コード 1 は指摘があるときだけにし、準備の失敗はすべて 2 にする
 tmp=
-trap 'rm -rf "$tmp"; exit 2' EXIT
+trap 'rm -rf "$tmp" || :; exit 2' EXIT
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 cache=${PROSE_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/tamachi-go/textlint}

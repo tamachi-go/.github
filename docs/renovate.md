@@ -12,6 +12,8 @@ GitHub Actions (`uses:` と `.github/workflows/actions.lock`) の更新は各リ
 
 `tools/_textlint` の textlint・ルールも、同じ設定で Renovate が更新します。`devDependencies` にある TypeScript・oxlint・oxfmt なども同じ扱いです ([docs/textlint.md](./textlint.md#バージョンを変えるとき))。
 
+各リポジトリの `mise.toml` の `PROSE_SHA` は、textlint の設定と辞書を取得するこのリポジトリのコミットです。`SPELL_SHA` と同じ依存として扱うので、両方が 1 つの PR で上がります ([docs/textlint.md](./textlint.md#ほかのリポジトリで使う))。
+
 ## 待ち期間と自動でマージする更新
 
 | 更新                                                            | 待ち期間                            | 自動でマージするか                        |
@@ -20,7 +22,7 @@ GitHub Actions (`uses:` と `.github/workflows/actions.lock`) の更新は各リ
 | Node.js (`mise.toml` の `node`・`.node-version`)                | 10 日                               | patch だけする                            |
 | 同じタグの digest 更新 (ベースイメージの再ビルド)               | 待たない                            | しない                                    |
 | 日時を返さないレジストリ (gcr.io など) の Docker イメージのタグ | 実質待たない (`timestamp-optional`) | patch ならする                            |
-| `SPELL_SHA`                                                     | 待たない                            | する                                      |
+| `SPELL_SHA`・`PROSE_SHA`                                        | 待たない                            | する                                      |
 | 脆弱性の修正 (`security` ラベル)                                | 待たない                            | しない (勧告を人が見る)                   |
 
 - 待ち期間はリリースから数え、過ぎるまでブランチも PR も作りません (`internalChecksFilter: strict`)。各リポジトリの `renovate.json` で変えているもの (Go モジュールの major を 14 日にするなど) は、そのリポジトリの docs にあります

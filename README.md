@@ -7,10 +7,11 @@ orgsの情報と、org の各リポジトリで共有する設定をまとめる
 | [profile/](./profile/README.md)                | org のプロフィール (https://github.com/tamachi-go に出る README と画像)                                                |
 | [SECURITY.md](./SECURITY.md)                   | org の全リポジトリ共通のセキュリティポリシー                                                                           |
 | [renovate-config.json](./renovate-config.json) | 各リポジトリの `renovate.json` が読み込む Renovate の共通設定                                                          |
-| [workflow-templates/](./workflow-templates/)   | org のワークフローテンプレート (cSpell)                                                                                |
+| [workflow-templates/](./workflow-templates/)   | org のワークフローテンプレート (cSpell・Prose)                                                                         |
 | [tools/\_cspell/](./tools/_cspell/)            | org の各リポジトリが使う cSpell の版 (`package.json`・`package-lock.json`) と調べ方 (`run.sh`・`spell.sh`・`clean.sh`) |
 | [tools/spell.sh](./tools/spell.sh)             | 各リポジトリに写す入口。`SPELL_SHA` のコミットの `tools/_cspell` を取ってきて流す                                      |
 | [tools/\_textlint/](./tools/_textlint/)        | 日本語の Markdown を検査する textlint の設定・辞書・スクリプト                                                         |
+| [tools/prose.sh](./tools/prose.sh)             | 各リポジトリに写す入口。`PROSE_SHA` のコミットの `tools/_textlint` を取得して実行する                                  |
 
 ## セットアップ
 
@@ -48,7 +49,7 @@ mise run actionlint
 ## docs
 
 - [docs/cspell.md](./docs/cspell.md): `mise run spell` の動き、cSpell のワークフローテンプレートと各リポジトリに置くもの、cSpell の版と調べ方を変えるとき (`SPELL_SHA` の確かめとその限界)
-- [docs/textlint.md](./docs/textlint.md): `mise run prose` の使い方、辞書の足し方、誤検知したときの対処、[スクリプトを変えるとき](./docs/textlint.md#スクリプトを変えるとき)
+- [docs/textlint.md](./docs/textlint.md): `mise run prose` の使い方、辞書の足し方、誤検知したときの対処、[ほかのリポジトリで使う](./docs/textlint.md#ほかのリポジトリで使う) ときに置くもの、[スクリプトを変えるとき](./docs/textlint.md#スクリプトを変えるとき)
 - [docs/renovate.md](./docs/renovate.md): Renovate の共通設定と、Dependabot との分担、待ち期間と自動でマージする更新
 - [docs/new-repo.md](./docs/new-repo.md): 新しく作る・公開するリポジトリのチェックリスト、private から public にするとき
 

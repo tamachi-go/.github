@@ -82,6 +82,75 @@ mise exec -- node --test tools/_textlint/prose_test.ts
 
 検査に要る依存は `package.json` の `dependencies` に、lint・整形・型検査だけに使うものは `devDependencies` に書きます。`mise run prose` は `devDependencies` を入れません。`ts:*` のタスクは、自分で依存を `tools/_textlint/node_modules` に入れます。`ts:*` が毎回失敗するときは、このディレクトリを消してください。
 
+`tools/prose.sh` を変えたときは、次を実行します。空のキャッシュから取得するので、ネットワークが要ります。
+
+```sh
+mise exec -- bash tools/prose_test.sh
+```
+
+## ほかのリポジトリで使う
+
+各リポジトリは、このリポジトリの 1 つのコミットを `PROSE_SHA` で指定し、その `tools/_textlint` を取得して使います。辞書とルールは各リポジトリには置きません。org の外のリポジトリでも、同じ手順で使えます。
+
+### 置くもの
+
+1. [tools/prose.sh](../tools/prose.sh) を、変えずに `tools/prose.sh` に写します。
+2. リポジトリ直下の `mise.toml` に次を足します。`PROSE_SHA` には、`git ls-remote https://github.com/tamachi-go/.github.git main` の sha を書きます。Node.js を `.node-version` から mise で入れているなら、`[tools]` の `node` は要りません。
+
+   ```toml
+   [tools]
+   lefthook = "x.y.z"
+   node = "x.y.z" # tools/prose.sh が取得する textlint の npm ci と textlint
+
+   # PROSE_SHA は Renovate が tamachi-go/.github の main に合わせて上げる
+   [tasks.prose]
+   description = "Markdown の日本語を textlint で検査する (引数なしで main から変更した行、--staged でステージした行、--all で全体)"
+   run = "bash tools/prose.sh"
+   env = { PROSE_SHA = "<tamachi-go/.github のコミットの 40 桁の sha>" }
+   ```
+
+3. cSpell を使っているリポジトリでは、上の `mise.toml` の例に出てくる `textlint` と `tamachi` を `project-words.txt` に足します。すでにある語は足さなくてかまいません。
+4. `lefthook.yml` の `pre-commit` の `commands` に `prose` を足します。cSpell のフックと両方を入れると、次の形になります。
+
+   ```yaml
+   # PATH 上の別の lefthook ではなく、mise.toml で固定したバージョンでフックを動かす
+   lefthook: mise exec -- lefthook
+
+   pre-commit:
+     commands:
+       cspell:
+         run: mise run spell -- {staged_files}
+       prose:
+         run: mise run prose -- --staged
+   ```
+
+5. [workflow-templates/prose.yml](../workflow-templates/prose.yml) を `.github/workflows/prose.yml` に置きます。org のリポジトリでは、Actions タブ → New workflow の「Prose」からも追加できます。
+6. `gh actions-lock` を実行し、`.github/workflows/actions.lock` もコミットします。
+7. `renovate.json` で [Renovate の共通設定](./renovate.md) を読み込みます。`PROSE_SHA` は `SPELL_SHA` と同じ PR で上がり、チェックがすべて通れば自動でマージされます。
+
+ワークフローを自分で書くときは、`mise run prose` の step に `env` で `GH_TOKEN` と `PROSE_BASE` を渡します。checkout には `fetch-depth: 0` が要ります。
+
+### 仕組み
+
+- 取得するのは、初回と `PROSE_SHA` が変わったときだけです。取得したコミットは、オフラインでも動きます。初回は npm の依存も取得します。
+- 取得したものは、依存と同じ `${XDG_CACHE_HOME:-$HOME/.cache}/tamachi-go/textlint` の `<sha>/` に置きます。30 日使っていないものは消します。
+- 取得元とキャッシュの場所は、環境変数 `PROSE_URL` と `PROSE_CACHE_DIR` で替えられます。
+- 検査するのは、今いるディレクトリのリポジトリです。取得できないときなどは、終了コード 2 で止まります。
+- GitHub Actions では、`PROSE_SHA` が tamachi-go/.github の `main` にあるコミットかを先に確認します。`main` になければ止まります。`PROSE_URL` も替えられません。
+- この確認で防げないリスクは、`SPELL_SHA` と同じです。[docs/cspell.md](./cspell.md#cspell-の版と調べ方を変えるとき) の一覧を、`tools/prose.sh` と `[tasks.prose]` に読み替えてください。
+- `PROSE_SHA` だけを上げる PR でも、CI はそのコミットの辞書・設定・ルールを読み込み、textlint が動くことを確認します。
+
+このリポジトリの変更をマージ前に試すときは、変更をコミットしてから、試すリポジトリの直下で次を実行します。
+
+```sh
+PROSE_URL=<このリポジトリの clone のパス> PROSE_SHA=<コミットの sha> bash tools/prose.sh
+```
+
+各リポジトリに写した `tools/prose.sh` は、Renovate では新しくなりません。
+
+- `tools/prose.sh` を変えたときは、各リポジトリに手で写します。
+- `tools/_textlint/run.sh` と `tools/_cspell/clean.sh` は、古い `tools/prose.sh` も取得するので、移動や改名をしません。
+
 ## バージョンを変えるとき
 
 textlint・ルールと、TypeScript・oxlint・oxfmt のバージョンは、`tools/_textlint` の 2 つのファイルだけに書きます。`package.json` と `package-lock.json` です。更新は cSpell と同じく Renovate が行います ([Renovate の共通設定](./renovate.md))。
