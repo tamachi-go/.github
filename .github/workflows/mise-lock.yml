@@ -1,0 +1,35 @@
+name: Mise lock
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'mise.toml'
+      - 'mise.lock'
+      - '.github/workflows/mise-lock.yml'
+  pull_request:
+    paths:
+      - 'mise.toml'
+      - 'mise.lock'
+      - '.github/workflows/mise-lock.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check mise.lock
+    runs-on: ubuntu-latest
+    # ツールの取得などが止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # mise.lock があると mise-action は --locked で入れ、linux-x64 の配布物のチェックサムを照合する
+      - uses: jdx/mise-action@v5.7.0
+        with:
+          version: 2026.12.14
+      # 上の照合では、手元の macos-arm64 の分が抜けたり古かったりしても気づけない
+      - run: mise lock --check
