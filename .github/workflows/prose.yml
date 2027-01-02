@@ -44,7 +44,7 @@ jobs:
         env:
           PROSE_BASE: ${{ github.event.pull_request.base.sha }}
   test:
-    name: Test the checker
+    name: Test the prose checker
     runs-on: ubuntu-latest
     # prose と同じ理由
     timeout-minutes: 15
