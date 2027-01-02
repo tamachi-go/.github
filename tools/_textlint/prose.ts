@@ -152,6 +152,16 @@ function filesToCheck(mode: string | undefined): Target[] {
   }
 }
 
+const shortEscapes: Partial<Record<string, string>> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' }
+
+// 改行で指摘の行が割れたり、ESC や文字の向きを変える文字で端末の表示が変わったりしないようにする
+function escapeControls(text: string): string {
+  return text.replace(
+    /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu,
+    char => shortEscapes[char] ?? `\\u{${char.codePointAt(0)?.toString(16)}}`,
+  )
+}
+
 async function check({ path, read, changes }: Target, lint: ProseLinter): Promise<Finding[]> {
   const text = decode(read())
   if (text === undefined)
@@ -184,9 +194,7 @@ async function main([modulesDir, ...args]: string[]): Promise<number> {
       count++
       const lines =
         finding.first === finding.last ? finding.first : `${finding.first}-${finding.last}`
-      console.log(
-        `${file.path}:${lines}: ${finding.message.replaceAll('\n', ' ')} (${finding.ruleId})`,
-      )
+      console.log(escapeControls(`${file.path}:${lines}: ${finding.message} (${finding.ruleId})`))
     }
   }
   console.log(`prose: ${files.length} ファイルを検査し、指摘は ${count} 件です`)
@@ -200,6 +208,6 @@ async function main([modulesDir, ...args]: string[]): Promise<number> {
 try {
   process.exitCode = await main(process.argv.slice(2))
 } catch (error) {
-  console.error(error instanceof ProseError ? `prose: ${error.message}` : error)
+  console.error(error instanceof ProseError ? `prose: ${escapeControls(error.message)}` : error)
   process.exitCode = 2
 }

@@ -98,9 +98,23 @@ function shortenStatic(node: StaticPhrasingContent): StaticPhrasingContent {
   }
 }
 
+type Report = TextlintRuleContext['report']
+
+// Object.create は any を返すので、ここで型を付ける
+const withOverrides = (
+  context: TextlintRuleContext,
+  overrides: PropertyDescriptorMap,
+): TextlintRuleContext => Object.create(context, overrides)
+
 function perLine(rule: TextlintRuleModule): TextlintRuleReporter {
   return (context, options) => {
-    const handlers = linterOf(rule)(context, options)
+    const report: Report = (node, { message }) => {
+      const [, count, max] = /length\((\d+).* length of (\d+)\./.exec(message) ?? []
+      if (!count || !max) throw new Error(`sentence-length の指摘を読めません: ${message}`)
+      const translated = `${count} 字の文です。文を分けるか箇条書きにして、${max} 字以内にしてください`
+      context.report(node, new context.RuleError(translated))
+    }
+    const handlers = linterOf(rule)(withOverrides(context, { report: { value: report } }), options)
     const { Paragraph } = context.Syntax
     const check = handlers[Paragraph]
     if (!check) throw new Error('sentence-length が段落を検査しません')
@@ -128,22 +142,52 @@ function markAround(rule: TextlintRuleModule): TextlintRuleReporter {
       return containers.includes(parent.type) ? '。' : mark(parent, step)
     }
     const getSource = (node: TxtNode) => mark(node, -1) + context.getSource(node) + mark(node, 1)
-    const report: TextlintRuleContext['report'] = (node, { message, index }) => {
-      if (index === undefined) throw new Error(`prh の指摘に位置がありません: ${message}`)
-      context.report(node, new context.RuleError(message, { index: index - mark(node, -1).length }))
+    const report: Report = (node, { message, index }) => {
+      const length = message.indexOf(' => ')
+      if (index === undefined || length < 0) throw new Error(`prh の指摘を読めません: ${message}`)
+      const start = index - mark(node, -1).length
+      const padding = context.locator.range([start, start + length])
+      context.report(node, new context.RuleError(message, { padding }))
     }
-    // Object.create は any を返すので、ここで型を付ける
-    const marked: TextlintRuleContext = Object.create(context, {
-      getSource: { value: getSource },
-      report: { value: report },
-    })
-    return linterOf(rule)(marked, options)
+    const overrides = { getSource: { value: getSource }, report: { value: report } }
+    return linterOf(rule)(withOverrides(context, overrides), options)
   }
 }
 
 const wrappers: Partial<Record<string, (rule: TextlintRuleModule) => TextlintRuleReporter>> = {
   'sentence-length': perLine,
   prh: markAround,
+}
+
+// 絵文字を途中で切らないよう、コードポイントに分ける
+const characters = (text: string) => [...text]
+const headLength = 20
+const aroundLength = 10
+
+// 同じ行の同じ指摘を区別できるよう、長さの指摘なら文の先頭、ほかは前後の文字を付ける
+// 途中で折り返した文は前後の行も要るので、文と行の広いほうから取る
+function excerpt(
+  text: string,
+  ruleId: string,
+  [start, end]: TxtNodeRange,
+  sentence: TxtNodeRange,
+): string {
+  if (ruleId === 'sentence-length')
+    return `「${characters(text.slice(start, end)).slice(0, headLength).join('')}…」`
+  const lineEnd = text.indexOf('\n', end)
+  const from = Math.min(text.lastIndexOf('\n', start) + 1, sentence[0])
+  const to = Math.max(lineEnd < 0 ? text.length : lineEnd, sentence[1])
+  const before = characters(text.slice(from, start).trimStart())
+  const after = characters(text.slice(end, to).trimEnd())
+  return [
+    '「',
+    before.length > aroundLength ? '…' : '',
+    ...before.slice(-aroundLength),
+    `【${text.slice(start, end)}】`,
+    ...after.slice(0, aroundLength),
+    after.length > aroundLength ? '…' : '',
+    '」',
+  ].join('')
 }
 
 // sentence-splitter の公開する型は、古い @textlint/ast-node-types を参照していて textlint のノードと合わない
@@ -249,7 +293,7 @@ export function createProseLinter(modulesDir: string): ProseLinter {
         )
         return {
           ruleId,
-          message,
+          message: `${message} ${excerpt(text, ruleId, range, found?.range ?? range)}`,
           ...lineRange(text, range),
           sentence: found?.sentence ?? sentenceOf(range),
         }

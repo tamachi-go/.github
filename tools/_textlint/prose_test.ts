@@ -76,7 +76,7 @@ function prose(cwd: string, args: string[] = [], extra: NodeJS.ProcessEnv = {}, 
   const found = [...stdout.matchAll(/^(.+):([\d-]+): .*\((\S+)\)$/gm)].map(
     ([, path, lines, rule]) => `${path}:${lines} ${rule}`,
   )
-  return { status, found, stderr }
+  return { status, found, stdout, stderr }
 }
 
 test('変わった行の範囲', async t => {
@@ -460,6 +460,95 @@ test('文章ごとの指摘', async t => {
       [],
     )
   })
+})
+
+test('指摘の表示', async t => {
+  const cases: { name: string; path?: string; text: string; want: string[] }[] = [
+    {
+      name: '長さ',
+      text: `短い。いろは${a(98)}`,
+      want: [
+        `a.md:1: 101 字の文です。文を分けるか箇条書きにして、100 字以内にしてください 「いろは${a(17)}…」 (sentence-length)`,
+      ],
+    },
+    {
+      name: '同じ行の長い文が 2 つ',
+      text: `い${a(100)}。う${a(100)}。`,
+      want: ['い', 'う'].map(
+        head =>
+          `a.md:1: 102 字の文です。文を分けるか箇条書きにして、100 字以内にしてください 「${head}${a(19)}…」 (sentence-length)`,
+      ),
+    },
+    {
+      name: '先頭で改行する長い文',
+      text: `- いろは\n  ${a(97)}`,
+      want: [
+        `a.md:1-2: 103 字の文です。文を分けるか箇条書きにして、100 字以内にしてください 「いろは\\n  ${a(14)}…」 (sentence-length)`,
+      ],
+    },
+    {
+      name: '活用の途中で一致し、前後が 10 字',
+      text: '手元でコマンドを何度も流して確かめてから次に進',
+      want: [
+        'a.md:1: 流し => 実行する 「…元でコマンドを何度も【流し】て確かめてから次に進」 (prh)',
+      ],
+    },
+    {
+      name: '前が 10 字、後ろが 11 字',
+      text: '元でコマンドを何度も流して確かめてから次に進む',
+      want: [
+        'a.md:1: 流し => 実行する 「元でコマンドを何度も【流し】て確かめてから次に進…」 (prh)',
+      ],
+    },
+    {
+      name: '同じ行の同じ語が 2 つ',
+      text: '版を上げる。版を下げる。',
+      want: [
+        'a.md:1: 版 => バージョン 「【版】を上げる。版を下げる…」 (prh)',
+        'a.md:1: 版 => バージョン 「版を上げる。【版】を下げる。」 (prh)',
+      ],
+    },
+    {
+      name: '行の先頭で一致する折り返した文',
+      text: '- 一。\n  新しい\n  版\n  を使う。\n  三。',
+      want: ['a.md:3: 版 => バージョン 「新しい\\n  【版】\\n  を使う。」 (prh)'],
+    },
+    {
+      name: '印の付く段落の先頭と、インラインコードの直後',
+      text: '版を `x`版を\n\n`make`を流す `x`',
+      want: [
+        'a.md:1: 版 => バージョン 「【版】を `x`版を」 (prh)',
+        'a.md:3: 流す => 実行する 「`make`を【流す】 `x`」 (prh)',
+      ],
+    },
+    {
+      name: '絵文字を途中で切らない',
+      text: `${'😀'.repeat(11)}版を${'😀'.repeat(11)}`.replace('版', 'の版'),
+      want: [`a.md:1: 版 => バージョン 「…${'😀'.repeat(9)}の【版】を${'😀'.repeat(9)}…」 (prh)`],
+    },
+    {
+      name: '文中の制御文字',
+      text: '\u001b[31mこの版を\t\u007f\u0085\u202e上げる\r\n',
+      want: [
+        'a.md:1: 版 => バージョン 「\\u{1b}[31mこの【版】を\\t\\u{7f}\\u{85}\\u{202e}上げる」 (prh)',
+      ],
+    },
+    {
+      name: 'ファイル名の制御文字',
+      path: '改\n行\u001b.md',
+      text: '版を使う',
+      want: ['改\\n行\\u{1b}.md:1: 版 => バージョン 「【版】を使う」 (prh)'],
+    },
+  ]
+  for (const { name, path = 'a.md', text, want } of cases) {
+    await t.test(name, () => {
+      const repo = newRepo()
+      repo.write(path, text)
+      repo.git('add', '-A')
+      const { stdout, stderr } = prose(repo.root, ['--all'])
+      assert.deepEqual(stdout.split('\n').slice(0, -3), want, stderr)
+    })
+  }
 })
 
 type ModeCase = {
@@ -888,6 +977,15 @@ const errorCases: ErrorCase[] = [
       want: /UTF-8 のテキストとして読めない.*a\.md/,
     })),
   ),
+  {
+    name: 'UTF-8 ではないファイルの名前に制御文字がある',
+    setup(r) {
+      r.write('改\n行\u001b.md', Buffer.from([0x82, 0xa0, 0x0a]))
+      r.git('add', '-A')
+    },
+    args: ['--all'],
+    want: /^prose: UTF-8 のテキストとして.*: 改\\n行\\u\{1b\}\.md$/m,
+  },
   {
     name: 'textlint が壊れている',
     setup(r) {
