@@ -2,7 +2,7 @@
 # Usage: tools/check-mise-lock.sh [<root>]
 #
 # mise.lock を配布元の情報から作り直し、コミットしたものと比べる。作り直しは一時ディレクトリでするので、手元の mise.lock は変わらない
-# mise lock --check は URL やチェックサムの値の誤りを検出せず、残っている mise.lock に mise lock を実行しても誤った値は直らない
+# mise lock --check は URL やチェックサムの値の誤りを検出せず、残っている mise.lock に mise lock を実行しても、チェックサムなどの誤った値は直らない
 
 set -eu -o pipefail
 
@@ -33,7 +33,7 @@ if ! diff -u -I '^checksum_source = ' mise.lock "$work/repo/mise.lock"; then
 	cat >&2 <<'MESSAGE'
 mise.lock が、配布元の情報から作り直したものと違います (- がコミットしたもの、+ が作り直したもの)
 心当たりのない URL やチェックサムの違いは、改ざんや配布物の差し替えの可能性があるので、先に原因を確かめてください
-直すときは rm mise.lock && mise lock を実行し、差分を確かめてコミットしてください (mise.lock を残したままでは直りません)
+直すときは rm mise.lock && mise lock を実行し、差分を確かめてコミットしてください (mise.lock を残したままでは直らない値があります)
 MESSAGE
 	exit 1
 fi

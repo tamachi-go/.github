@@ -25,7 +25,7 @@ mise exec -- lefthook install  # Git フックを設定
 
 `mise.toml` のツールの配布元とチェックサムは `mise.lock` に固定しています。`mise.toml` のツールのバージョンを手で変えたら、`mise lock` を実行して `mise.lock` も一緒にコミットします。Renovate の PR では、Renovate が両方を更新します。
 
-CI では、`mise.lock` を配布元の情報から作り直し、コミットしたものと同じかを検査します。手元では `bash tools/check-mise-lock.sh` で同じ検査を実行できます。手元の `mise.lock` は変わりません。URL やチェックサムの違いで落ちたら、先に原因を確かめます。直すときは `rm mise.lock && mise lock` で作り直します。`mise.lock` を残したまま `mise lock` を実行しても、誤った値は直りません。
+CI では、`mise.lock` を配布元の情報から作り直し、コミットしたものと同じかを検査します。手元では `bash tools/check-mise-lock.sh` で同じ検査を実行できます。手元の `mise.lock` は変わりません。URL やチェックサムの違いで落ちたら、先に原因を確かめます。直すときは `rm mise.lock && mise lock` で作り直します。`mise.lock` を残したまま `mise lock` を実行しても、直らない値があります。
 
 `mise run spell` は Git と bash を使います。リポジトリ全体を見るときは `mise run spell`、ファイルを指定するときは `mise run spell -- <files>` をリポジトリ直下で実行します (ファイルはリポジトリ直下からのパスで渡します)。見るファイル・作業ツリーとの関係・キャッシュの場所と壊れたときは [docs/cspell.md](./docs/cspell.md#mise-run-spell-の動き) にあります。
 
