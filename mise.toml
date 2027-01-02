@@ -1,3 +1,6 @@
+# これより古い mise は mise.lock の書式 5 を読めず、チェックサムを照合しないままツールを入れる
+min_version = "2026.11.15"
+
 [settings]
 lockfile = true
 lockfile_platforms = ["macos-arm64", "linux-x64"] # 手元と CI

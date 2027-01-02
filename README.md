@@ -16,7 +16,7 @@ orgsの情報と、org の各リポジトリで共有する設定をまとめる
 
 コミット時に [lefthook](https://github.com/evilmartians/lefthook) でステージしたファイルに cSpell をかけます。lefthook も CI の `cSpell` ワークフローも [mise](https://mise.jdx.dev) のタスク `mise run spell` で同じ cSpell を動かします。lefthook と Node.js のバージョンは `mise.toml` に、cSpell の版は `tools/_cspell` の `package.json` と `package-lock.json` (間接依存まで) に固定しています。Docker は不要です。
 
-clone 後に一度だけ次を実行してください。
+clone 後に一度だけ次を実行してください。mise は 2026.11.15 以降が必要です。
 
 ```sh
 mise install                   # lefthook・Node.js・shellcheck・shfmt・actionlint を入れる
