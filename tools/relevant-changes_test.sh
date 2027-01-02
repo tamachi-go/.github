@@ -57,7 +57,7 @@ missing=0000000000000000000000000000000000000000
 check '存在しない base' 128 '' 'echo 2 >mise.toml' "$missing" mise.toml
 check 'base が空' 128 '' 'echo 2 >mise.toml' '' mise.toml
 check 'パスを渡さない' 2 '' 'echo 2 >mise.toml' origin/main
-check '引数なし' 2 '' true ''
+check 'base が空で、パスもない' 2 '' true ''
 
 if [ "$failed" -ne 0 ]; then
 	echo "$failed 件失敗しました" >&2

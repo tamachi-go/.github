@@ -71,7 +71,7 @@ jobs:
           bash tools/compare-prose.sh "$BASE"
           consumers/slide consumers/assets consumers/printgocco consumers/kandogo consumers/tinygo-packages-driver
   test:
-    name: Test the prose comparison
+    name: Test the prose comparison and check consumer lists
     runs-on: ubuntu-latest
     # 数秒で終わるので、checkout が止まったときに既定の 360 分まで待たせない
     timeout-minutes: 5
@@ -80,3 +80,6 @@ jobs:
         with:
           persist-credentials: false
       - run: bash tools/compare-prose_test.sh
+      - run: bash tools/check-consumers_test.sh
+      # このワークフローだけでなく、同じ一覧を持つワークフローをすべて比べる
+      - run: bash tools/check-consumers.sh

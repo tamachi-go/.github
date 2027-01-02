@@ -33,3 +33,5 @@ unmatch
 norc
 urandom
 gsub
+RSTART
+RLENGTH

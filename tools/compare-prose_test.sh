@@ -135,6 +135,18 @@ uncheckable '出力がない' "$unreadable" 1 "$one" 0 ''
 uncheckable '件数の行がない' "$unreadable" 1 "$one" 1 "$a"
 uncheckable '件数が合わない' "$unreadable" 1 "$one" 1 "$b$n$one"
 
+# 件数の行を変える PR で、エラーの案内どおりに pattern を直すと、変更前の出力も読める
+reworded="$a${n}prose: 2 ファイルを調べました。指摘は 1 件です"
+uncheckable '件数の行の文を変えた' '変更前と変更後の両方の形を読めるように' 1 "$one" 1 "$reworded"
+count=$((count + 1))
+cp -f "$root/tools/compare-prose.sh" "$work/original.sh"
+sed "s/local pattern=.*/local pattern='^prose: .*指摘は \\\\([0-9][0-9]*\\\\) 件です\$'/" "$work/original.sh" >"$root/tools/compare-prose.sh"
+run -- main "$((count - 1))"
+cp -f "$work/original.sh" "$root/tools/compare-prose.sh"
+if [ "$status" -ne 0 ] || [[ $stdout != *'増えた指摘 0 件、減った指摘 0 件' ]]; then
+	report '両方の形を読める pattern に直した' '0: 増えた指摘 0 件、減った指摘 0 件' "$status: $stdout$stderr"
+fi
+
 count=$((count + 1))
 run -- main none ok
 if [ "$status" -ne 2 ] || [[ $stdout != $'== none\n検査できませんでした\n== ok\n増えた指摘 1 件'* ]]; then
@@ -174,6 +186,13 @@ token=$(sed -n '1s/^::stop-commands::\([0-9a-f]\{32\}\)$/\1/p' "$work/stdout")
 if [ "$status" -ne 0 ] || [ -z "$token" ] ||
 	[ "$stdout" != "::stop-commands::$token$n== evil${n}増えた指摘 1 件、減った指摘 0 件$n  + $evil$n::$token::" ]; then
 	report '命令を止める' '::stop-commands:: で囲む' "$status: $stdout$stderr"
+fi
+# 固定の印だと、検査する文章に書いて命令を再開できる
+count=$((count + 1))
+run GITHUB_ACTIONS=true -- main evil
+again=$(sed -n '1s/^::stop-commands:://p' "$work/stdout")
+if [ -z "$again" ] || [ "$again" = "$token" ]; then
+	report '命令を再開する印が実行のたびに変わる' "$token 以外" "$again"
 fi
 count=$((count + 1))
 want="### evil$n${n}増えた指摘 1 件、減った指摘 0 件$n$n<pre>$n::error::x.md:1: &lt;/pre>&lt;img src=x> &amp; &amp;lt; \`\`\` | **x** ##[error] (prh)$n</pre>"
