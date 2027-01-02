@@ -13,7 +13,7 @@
 - [ ] Code security
   - public: org の構成「tamachi-go default」が新規 public リポジトリに自動で適用されます (Dependabot alerts・secret scanning・push protection・Private vulnerability reporting)。
   - private: GitHub Advanced Security ベースの org 構成を使えないため、Settings → Code security で Dependabot alerts を手動で ON にします。Dependabot security updates は OFF のままにします (修正 PR は Renovate が出すため)。
-- [ ] [cSpell のワークフローテンプレート](./cspell.md#cspell-のワークフローテンプレート) から `.github/workflows/cspell.yml` を追加し、`tools/spell.sh`・`mise.toml`・`lefthook.yml`・`cspell.config.yaml`・`project-words.txt` を置く。public の場合は、tamachi-go/.github の [cspell-consumers.yml](../.github/workflows/cspell-consumers.yml) と、同じ一覧を持つほかのワークフローにも足す。足し忘れたワークフローがあれば、tamachi-go/.github の CI が落ちます。`gh actions-lock` (初回のみ `gh extension install github/gh-actions-lock`) で `.github/workflows/actions.lock` を生成してコミット (lock は実行時に強制されるので、無いとワークフローが失敗します)。
+- [ ] [cSpell のワークフローテンプレート](./cspell.md#cspell-のワークフローテンプレート) から `.github/workflows/cspell.yml` を追加し、`tools/spell.sh`・`mise.toml`・`lefthook.yml`・`cspell.config.yaml`・`project-words.txt` を置く。public の場合は、tamachi-go/.github の [cspell-consumers.yml](../.github/workflows/cspell-consumers.yml) と、同じ一覧を持つほかのワークフローにも足す。一部のワークフローにだけ足すと、tamachi-go/.github の CI が落ちます。どれにも足さなければ検出できません。`gh actions-lock` (初回のみ `gh extension install github/gh-actions-lock`) で `.github/workflows/actions.lock` を生成してコミット (lock は実行時に強制されるので、無いとワークフローが失敗します)。
 - [ ] 日本語の Markdown を置く場合は、[textlint の検査](./textlint.md#ほかのリポジトリで使う) を入れる。`.github/workflows/prose.yml` と `tools/prose.sh` を置き、`mise.toml` と `lefthook.yml` に足します。
 - [ ] `.github/dependabot.yml` で GitHub Actions だけを更新対象にする。
 
@@ -44,5 +44,5 @@
 - [ ] 上の手順で `main` のルールセットを作る (private の間は作れません)。
 - [ ] fork からの PR のワークフロー実行の承認を上の手順で設定する。
 - [ ] 上の手順で `LICENSE` を置き、About の Description・Topics を設定する。
-- [ ] tamachi-go/.github の [cspell-consumers.yml](../.github/workflows/cspell-consumers.yml) と、同じ一覧を持つほかのワークフローに足す。足し忘れたワークフローがあれば、CI が落ちます。足すのは public にした後です。private の間は読めず、必須チェックの `cspell-consumers` が落ちます。
+- [ ] tamachi-go/.github の [cspell-consumers.yml](../.github/workflows/cspell-consumers.yml) と、同じ一覧を持つほかのワークフローに足す。一部のワークフローにだけ足すと、CI が落ちます。どれにも足さなければ検出できません。足すのは public にした後です。private の間は読めず、必須チェックの `cspell-consumers` が落ちます。
 - [ ] org のプロフィール ([profile/README.md](../profile/README.md)) の「プロジェクト」の表に足す。
