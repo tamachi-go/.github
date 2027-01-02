@@ -7,3 +7,21 @@ insert_final_newline = true
 
 [*.sh]
 indent_style = tab
+# shfmt は、ここにないプロパティを各自の設定ディレクトリの shfmt/editorconfig で補う
+# 人によって結果が変わらないよう、shfmt の既定と同じ値をすべて書く
+indent_size = tab
+# shebang から判定させるため、shfmt が方言の名前として受け付けない値にする (auto と書くと shfmt 3.15.0 は panic する)
+language_dialect = shebang
+binary_next_line = false
+case_indent = false
+space_redirects = false
+keep_padding = false
+function_next_line = false
+block_next_line = false
+simplify = false
+minify = false
+ignore = false
+
+# 各リポジトリに同じものを写しているので、書式だけのためにここで変えない
+[tools/spell.sh]
+ignore = true

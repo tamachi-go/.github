@@ -19,13 +19,23 @@ orgsの情報と、org の各リポジトリで共有する設定をまとめる
 clone 後に一度だけ次を実行してください。
 
 ```sh
-mise install                   # lefthook・Node.js を入れる
+mise install                   # lefthook・Node.js・shellcheck・shfmt・actionlint を入れる
 mise exec -- lefthook install  # Git フックを設定
 ```
 
 `mise run spell` は Git と bash を使います。リポジトリ全体を見るときは `mise run spell`、ファイルを指定するときは `mise run spell -- <files>` をリポジトリ直下で実行します (ファイルはリポジトリ直下からのパスで渡します)。見るファイル・作業ツリーとの関係・キャッシュの場所と壊れたときは [docs/cspell.md](./docs/cspell.md#mise-run-spell-の動き) にあります。
 
 コミット時には、ステージした Markdown の変更行も [textlint](https://textlint.org) で検査します。手元で実行するときは `mise run prose` です。使い方と辞書の足し方は [docs/textlint.md](./docs/textlint.md) にあります。
+
+シェルスクリプトは shellcheck と shfmt で、ワークフローとそのテンプレートは actionlint で検査します。コミット時には、対応するファイルをステージしたときだけ実行し、シェルスクリプトの書式は自動で整形します。CI では、関係するファイルが変わったときにすべて検査します。手元では次を実行します。
+
+```sh
+mise run sh:lint     # shellcheck
+mise run sh:fmt      # shfmt で整形する
+mise run actionlint
+```
+
+[tools/spell.sh](./tools/spell.sh) は各リポジトリに同じものを写しているので、shfmt の対象から外しています。
 
 ## cSpell のワークフローテンプレート
 

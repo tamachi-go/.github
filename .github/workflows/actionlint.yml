@@ -1,0 +1,34 @@
+name: Actionlint
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/**'
+      - '.github/actionlint.y*ml'
+      - 'workflow-templates/**'
+      - 'mise.toml'
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - '.github/actionlint.y*ml'
+      - 'workflow-templates/**'
+      - 'mise.toml'
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    # 数秒で終わるので、ツールの取得などが止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.7.0
+        with:
+          version: 2026.12.14
+      - run: mise run actionlint
