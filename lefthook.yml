@@ -34,3 +34,21 @@ pre-commit:
       root: tools/_textlint/
       glob: '*.oxfmtrc.json'
       run: mise run ts:fmt:check
+    sh-fmt:
+      priority: 1
+      glob: '*.sh'
+      run: mise exec -- shfmt --apply-ignore -w {staged_files}
+      stage_fixed: true
+    # 設定を変えると、ステージしていないファイルの書式も変わりうる
+    sh-fmt-check:
+      priority: 2
+      glob: '.editorconfig'
+      run: mise run sh:fmt:check
+    sh-lint:
+      glob: '*.sh'
+      run: mise run sh:lint
+    actionlint:
+      glob:
+        - '.github/workflows/*.{yml,yaml}'
+        - 'workflow-templates/*.{yml,yaml}'
+      run: mise run actionlint

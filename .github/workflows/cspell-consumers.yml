@@ -27,7 +27,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           files=$(git diff --name-only "$BASE" HEAD)
-          if printf '%s\n' "$files" | grep -qE '^(tools/_cspell/|tools/spell\.sh$|mise\.toml$|\.github/workflows/cspell-consumers\.yml$)'; then
+          if grep -qE '^(tools/_cspell/|tools/spell\.sh$|mise\.toml$|\.github/workflows/cspell-consumers\.yml$)' <<<"$files"; then
             echo "relevant=true" >>"$GITHUB_OUTPUT"
           else
             echo "tools/_cspell・tools/spell.sh・mise.toml・このワークフローは変わっていないので、見ずに終わります"
