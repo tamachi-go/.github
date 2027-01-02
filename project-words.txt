@@ -30,4 +30,3 @@ oxlintrc
 oxfmtrc
 unmatch
 norc
-shellcheckrc
