@@ -8,12 +8,14 @@ on:
       - '**/*.sh'
       - '.editorconfig'
       - 'mise.toml'
+      - 'mise.lock'
       - '.github/workflows/shell.yml'
   pull_request:
     paths:
       - '**/*.sh'
       - '.editorconfig'
       - 'mise.toml'
+      - 'mise.lock'
       - '.github/workflows/shell.yml'
 
 permissions:
