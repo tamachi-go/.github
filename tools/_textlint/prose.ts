@@ -111,6 +111,11 @@ function changedFiles(target: string[], read: (path: string) => Buffer): Target[
     if (status === 'U') throw new ProseError(`マージの衝突が残っているので検査できません: ${path}`)
     // 削除とシンボリックリンクなどを除く
     if (!mode.startsWith('100')) continue
+    // Markdown でなかったファイルは検査していないので、改名元を変更前とみなさない
+    if (!paths.every(isMarkdown)) {
+      files.push({ path, read: () => read(path) })
+      continue
+    }
     const patch = git(
       'diff',
       ...options,

@@ -745,6 +745,27 @@ const modeCases: ModeCase[] = [
     },
     want: [],
   },
+  {
+    name: '改名だけで Markdown にする',
+    base: { 'a.txt': `${over}テストを流す` },
+    change: r => renameSync(join(r.root, 'a.txt'), join(r.root, 'a.md')),
+    want: [`a.md:1-2 ${length}`, 'a.md:2 prh'],
+  },
+  {
+    name: '改名して Markdown にし、文を足す',
+    base: { 'a.markdown': `${over}\n`.repeat(5) },
+    change(r) {
+      rmSync(join(r.root, 'a.markdown'))
+      r.write('a.md', `${`${over}\n`.repeat(5)}テストを流す\n`)
+    },
+    want: [1, 3, 5, 7, 9].map(line => `a.md:${line} ${length}`).concat('a.md:11 prh'),
+  },
+  {
+    name: '改名して Markdown でなくする',
+    base: { 'a.md': over },
+    change: r => renameSync(join(r.root, 'a.md'), join(r.root, 'a.txt')),
+    want: [],
+  },
   { name: '削除', base: { 'a.md': over }, change: r => rmSync(join(r.root, 'a.md')), want: [] },
   { name: 'Markdown ではない', change: r => r.write('a.txt', over), want: [] },
   {
