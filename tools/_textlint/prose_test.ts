@@ -745,6 +745,12 @@ const errorCases: ErrorCase[] = [
     },
     want: /^prose: .*\/repo-[^/]+\/file にキャッシュを作れません$/m,
   },
+  {
+    name: 'Node.js が TypeScript を実行できない',
+    setup: r => r.commit(),
+    env: { NODE_OPTIONS: '--no-strip-types' },
+    want: /prose\.ts/,
+  },
 ]
 
 test('検査できないときは止める', async t => {
@@ -759,7 +765,7 @@ test('検査できないときは止める', async t => {
   }
 })
 
-test('設定か辞書が壊れているときは止める', async t => {
+test('設定・辞書・スクリプトが壊れているときは止める', async t => {
   const cases: { name: string; file: string; text: string | undefined; want: RegExp }[] = [
     {
       name: '設定のルールを読み込めない',
@@ -799,6 +805,13 @@ test('設定か辞書が壊れているときは止める', async t => {
       want: /pattern か patterns がありません/,
     },
     { name: '辞書がない', file: 'prh.yml', text: undefined, want: /ENOENT/ },
+    { name: 'スクリプトの import 先がない', file: 'lines.ts', text: undefined, want: /lines\.ts/ },
+    {
+      name: 'スクリプトに Node.js が実行できない構文がある',
+      file: 'lint.ts',
+      text: 'enum A {}\n',
+      want: /lint\.ts/,
+    },
   ]
   const repo = newRepo()
   repo.write('a.md', '短い\n')

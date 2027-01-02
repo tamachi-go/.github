@@ -1,7 +1,8 @@
 // Usage: node prose.ts <node_modules のあるディレクトリ> [--staged | --all]
 //
 // 今いるリポジトリの Markdown を textlint で検査する。run.sh が呼ぶ
-// 終了コードは、指摘があれば 1、検査できなければ 2
+// 終了コードは、指摘があれば 100、検査できなければそれ以外の 0 でない値。run.sh が 1 と 2 に直す
+// 1 を使わないのは、Node.js がこのファイルを実行できないときも 1 で終わり、指摘と区別できないため
 
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
@@ -168,7 +169,7 @@ async function main([modulesDir, ...args]: string[]): Promise<number> {
     console.log(
       'prose: 直し方と、誤検知したときの対処は https://github.com/tamachi-go/.github/blob/main/docs/textlint.md',
     )
-  return count > 0 ? 1 : 0
+  return count > 0 ? 100 : 0
 }
 
 try {

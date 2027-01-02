@@ -45,4 +45,11 @@ touch -h "$deps" 2>/dev/null || :
 
 SPELL_CACHE_DIR=$cache bash "$here/../_cspell/clean.sh" >/dev/null 2>&1 || :
 
-exec node "$here/prose.ts" "$deps" "$@"
+status=0
+node "$here/prose.ts" "$deps" "$@" || status=$?
+trap - EXIT
+case $status in
+0) exit 0 ;;
+100) exit 1 ;;
+*) exit 2 ;;
+esac
