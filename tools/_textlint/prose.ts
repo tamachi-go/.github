@@ -14,8 +14,8 @@ class ProseError extends Error {}
 
 // 変更前に通常のファイルがなければ、readBefore は undefined
 type Changes = { ranges: ChangedRange[]; readBefore: (() => Buffer) | undefined }
-// changes がなければファイル全体を検査する
-type Target = { path: string; read: () => Buffer; changes?: Changes }
+// changes は比べるコミットごとの変更。空ならファイル全体を検査する
+type Target = { path: string; read: () => Buffer; changes: Changes[] }
 
 function git(...args: string[]): Buffer {
   return execFileSync('git', args, { maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] })
@@ -113,7 +113,7 @@ function changedFiles(target: string[], read: (path: string) => Buffer): Target[
     if (!mode.startsWith('100')) continue
     // Markdown でなかったファイルは検査していないので、改名元を変更前とみなさない
     if (!paths.every(isMarkdown)) {
-      files.push({ path, read: () => read(path) })
+      files.push({ path, read: () => read(path), changes: [] })
       continue
     }
     const patch = git(
@@ -132,21 +132,50 @@ function changedFiles(target: string[], read: (path: string) => Buffer): Target[
     files.push({
       path,
       read: () => read(path),
-      changes: { ranges: changedRanges(patch.toString()), readBefore },
+      changes: [{ ranges: changedRanges(patch.toString()), readBefore }],
     })
   }
   return files
 }
 
+// git rev-parse MERGE_HEAD は 1 行目しか返さないので、複数のブランチを取り込むマージのためにファイルを読む
+function mergeHeads(): string[] {
+  const path = git('rev-parse', '--git-path', 'MERGE_HEAD').toString().replace(/\n$/, '')
+  if (!lstatSync(path, { throwIfNoEntry: false })) return []
+  const commits = readFileSync(path, 'utf8').replace(/\n$/, '').split('\n')
+  if (!commits.every(commit => /^[0-9a-f]{40,64}$/.test(commit)))
+    throw new ProseError(`取り込むコミットを読めないので検査できません: ${path}`)
+  return commits
+}
+
+// どれかのコミットと同じ内容のファイルは、そのコミットから来たものなので除く
+function changedFromAll(perCommit: Target[][]): Target[] {
+  return perCommit.reduce((files, others) =>
+    files.flatMap(file => {
+      const other = others.find(({ path }) => path === file.path)
+      return other ? [{ ...file, changes: [...file.changes, ...other.changes] }] : []
+    }),
+  )
+}
+
 function filesToCheck(mode: string | undefined): Target[] {
-  const whole = (path: string): Target => ({ path, read: () => readWorktree(path) })
+  const whole = (path: string): Target => ({
+    path,
+    read: () => readWorktree(path),
+    changes: [],
+  })
   switch (mode) {
     case '--all':
       return splitNul(git('ls-files', '-z'))
         .filter(path => isMarkdown(path) && isRegular(path))
         .map(whole)
     case '--staged':
-      return changedFiles(['--cached'], path => git('cat-file', 'blob', `:0:${path}`))
+      // コミットを省くと HEAD と比べる。最初のコミットの前で HEAD がなくてもよい
+      return changedFromAll(
+        [[], ...mergeHeads().map(commit => [commit])].map(commit =>
+          changedFiles(['--cached', ...commit], path => git('cat-file', 'blob', `:0:${path}`)),
+        ),
+      )
     default: {
       const untracked = splitNul(git('ls-files', '-z', '--others', '--exclude-standard'))
       return [
@@ -172,13 +201,17 @@ async function check({ path, read, changes }: Target, lint: ProseLinter): Promis
   if (text === undefined)
     throw new ProseError(`UTF-8 のテキストとして読めないので検査できません: ${path}`)
   const findings = await lint(text)
-  if (!changes) return findings
-  const touched = findings.filter(({ sentence }) => touches(sentence.lines, changes.ranges))
-  if (touched.length === 0 || !changes.readBefore) return touched
-  // 文字コードを UTF-8 に直す変更もあるので、変更前が UTF-8 でなくてもエラーにせず、変わった行の指摘をすべて出す
-  const before = decode(changes.readBefore())
-  if (before === undefined) return touched
-  return addedFindings(findings, await lint(before), changes.ranges)
+  let added = findings
+  for (const { ranges, readBefore } of changes) {
+    added = added.filter(({ sentence }) => touches(sentence.lines, ranges))
+    if (added.length === 0) break
+    // 文字コードを UTF-8 に直す変更もあるので、変更前が UTF-8 でなくてもエラーにせず、変わった行の指摘をすべて出す
+    const before = readBefore && decode(readBefore())
+    if (before === undefined) continue
+    const missing = new Set(addedFindings(findings, await lint(before), ranges))
+    added = added.filter(finding => missing.has(finding))
+  }
+  return added
 }
 
 async function main([modulesDir, ...args]: string[]): Promise<number> {
@@ -189,7 +222,9 @@ async function main([modulesDir, ...args]: string[]): Promise<number> {
     throw new ProseError(`引数は --staged か --all のどちらか 1 つです: ${args.join(' ')}`)
   }
   enterRepository(mode === '--staged')
-  const files = filesToCheck(mode).filter(({ changes }) => changes?.ranges.length !== 0)
+  const files = filesToCheck(mode).filter(({ changes }) =>
+    changes.every(({ ranges }) => ranges.length > 0),
+  )
   let lint: ProseLinter | undefined
   let count = 0
   for (const file of files) {

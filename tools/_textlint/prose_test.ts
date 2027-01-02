@@ -1051,6 +1051,240 @@ test('検査する内容とコミットの選び方', async t => {
   }
 })
 
+type MergeCase = {
+  name: string
+  base?: Record<string, string>
+  ours?: (repo: Repo) => void
+  // 2 つ以上なら、まとめて 1 回で取り込む
+  theirs: ((repo: Repo) => void)[]
+  resolve?: (repo: Repo) => void
+  want: string[]
+}
+
+const writes = (path: string, text: string) => (r: Repo) => r.write(path, text)
+const renames = (from: string, to: string) => (r: Repo) =>
+  renameSync(join(r.root, from), join(r.root, to))
+
+function startMerge(repo: Repo, { base = {}, ours, theirs, resolve }: MergeCase): void {
+  for (const [path, text] of Object.entries(base)) repo.write(path, text)
+  repo.commit()
+  const branches = theirs.map((change, i) => {
+    repo.git('switch', '-q', '-c', `theirs-${i}`, 'main')
+    change(repo)
+    repo.commit()
+    return `theirs-${i}`
+  })
+  repo.git('switch', '-q', '-c', 'work', 'main')
+  ours?.(repo)
+  repo.commit()
+  try {
+    repo.git('merge', '--no-ff', '--no-commit', ...branches)
+  } catch {
+    // 衝突したときは resolve が直す
+  }
+  const heads = readFileSync(join(repo.root, '.git/MERGE_HEAD'), 'utf8')
+  assert.equal(heads.match(/\n/g)?.length, theirs.length)
+  resolve?.(repo)
+  repo.git('add', '-A')
+}
+
+const bad = 'テストを流す。\n'
+const gap = '短い\n\n'.repeat(9)
+const numbered = (text: string, first: number, last: number) =>
+  Array.from({ length: last - first + 1 }, (_, i) => `${text}の ${first + i} 行目。\n`).join('')
+
+const mergeCases: MergeCase[] = [
+  {
+    name: '衝突を解消し、別のファイルは取り込んだまま',
+    base: { 'a.md': '元\n', 'b.md': '短い\n' },
+    ours: writes('a.md', 'こちら\n'),
+    theirs: [
+      r => {
+        r.write('a.md', 'あちら\n')
+        r.write('b.md', `短い\n\n${bad}`)
+      },
+    ],
+    resolve: writes('a.md', '両方\n'),
+    want: [],
+  },
+  ...[
+    { name: 'こちらの文を残す', text: '版を上げる。\n', want: [] },
+    { name: '取り込む側の文を残す', text: bad, want: [] },
+    { name: '両方の文を並べる', text: `版を上げる。\n${bad}`, want: [] },
+    { name: '両方の文を 1 行に並べ、文を足す', text: `足した。版を上げる。${bad}`, want: [] },
+    { name: '新しい文を書く', text: '設定を行う。\n', want: ['a.md:1 prh'] },
+    {
+      name: '両方の文を組み合わせる',
+      text: '版を上げ、テストを流す。\n',
+      want: ['a.md:1 prh', 'a.md:1 prh'],
+    },
+    {
+      name: '両方の文を残し、片方を写す',
+      text: `版を上げる。\n${bad}${bad}`,
+      want: ['a.md:2 prh'],
+    },
+  ].map(({ name, text, want }) => ({
+    name: `衝突した箇所に、${name}`,
+    base: { 'a.md': '元\n' },
+    ours: writes('a.md', '版を上げる。\n'),
+    theirs: [writes('a.md', bad)],
+    resolve: writes('a.md', text),
+    want,
+  })),
+  {
+    name: '衝突せずに、両側の行が 1 つの長い文になる',
+    base: { 'a.md': `短い\n${a(30)}\n${a(30)}\n${a(30)}\n短い\n` },
+    ours: writes('a.md', `${a(5)}\n${a(30)}\n${a(30)}\n${a(30)}\n短い\n`),
+    theirs: [writes('a.md', `短い\n${a(30)}\n${a(30)}\n${a(30)}\n${a(5)}\n`)],
+    want: [`a.md:1-5 ${length}`],
+  },
+  ...[
+    { name: 'そのまま', text: `${bad}\n${gap}${bad}`, want: [] },
+    { name: '間に写す', text: `${bad}\n${gap}${bad}\n${bad}`, want: ['a.md:23 prh'] },
+  ].map(({ name, text, want }) => ({
+    name: `両側が別の場所に足した同じ文を、${name}`,
+    base: { 'a.md': gap },
+    ours: writes('a.md', `${bad}\n${gap}`),
+    theirs: [writes('a.md', `${gap}${bad}`)],
+    resolve: writes('a.md', text),
+    want,
+  })),
+  {
+    name: '両側に前からある文を写す',
+    base: { 'a.md': `${bad}\n${gap}` },
+    theirs: [writes('b.md', '短い\n')],
+    resolve: writes('a.md', `${bad}\n${gap}${bad}`),
+    want: ['a.md:21 prh'],
+  },
+  ...[
+    { name: 'こちら', ours: renames('a.md', 'b.md'), theirs: writes('a.md', `${gap}${bad}`) },
+    { name: '取り込む側', ours: writes('a.md', `${gap}${bad}`), theirs: renames('a.md', 'b.md') },
+  ].flatMap(({ name, ours, theirs }) => [
+    {
+      name: `${name}だけが改名し、もう一方が文を足す`,
+      base: { 'a.md': gap },
+      ours,
+      theirs: [theirs],
+      want: [],
+    },
+    {
+      name: `${name}だけが改名し、解消するときにも文を足す`,
+      base: { 'a.md': gap },
+      ours,
+      theirs: [theirs],
+      resolve: writes('b.md', `${gap}${bad}\n設定を行う。\n`),
+      want: ['b.md:21 prh'],
+    },
+  ]),
+  {
+    name: '取り込む側が Markdown に改名する',
+    base: { 'a.txt': `${gap}${bad}` },
+    theirs: [renames('a.txt', 'a.md')],
+    resolve: writes('a.md', `${gap}${bad}\n設定を行う。\n`),
+    want: ['a.md:21 prh'],
+  },
+  {
+    name: '取り込む側が足したファイルに文を足す',
+    theirs: [writes('b.md', bad)],
+    resolve: writes('b.md', `${bad}\n設定を行う。\n`),
+    want: ['b.md:3 prh'],
+  },
+  {
+    name: '解消するときにファイルを足す',
+    theirs: [writes('b.md', bad)],
+    resolve: writes('c.md', bad),
+    want: ['c.md:1 prh'],
+  },
+  {
+    name: '取り込む側だけが消したファイルを残す',
+    base: { 'a.md': '元\n' },
+    ours: writes('a.md', bad),
+    theirs: [r => rmSync(join(r.root, 'a.md'))],
+    resolve: writes('a.md', bad),
+    want: [],
+  },
+  {
+    name: '両側が足したファイル',
+    ours: writes('a.md', '版を上げる。\n'),
+    theirs: [writes('a.md', bad)],
+    resolve: writes('a.md', `版を上げる。\n${bad}設定を行う。\n`),
+    want: ['a.md:3 prh'],
+  },
+  // 次の 2 つは、docs/textlint.md に書いた例外
+  {
+    name: '衝突の印だけを消し、両側にある文が重複する',
+    base: { 'a.md': `- 準備する。\n- ${bad}- 片付ける。\n` },
+    ours: writes('a.md', `- 用意する。\n- ${bad}- しまう。\n`),
+    theirs: [writes('a.md', `- 支度する。\n- ${bad}- 戻す。\n`)],
+    resolve(r) {
+      const text = readFileSync(join(r.root, 'a.md'), 'utf8').replace(/^[<=>]{7}.*\n/gm, '')
+      assert.equal(text.split(bad).length, 3)
+      r.write('a.md', text)
+    },
+    want: [],
+  },
+  {
+    name: 'こちらが改名して大きく書き換えたファイルに、文を取り込む',
+    base: { 'a.md': numbered('元', 1, 20) },
+    ours(r) {
+      rmSync(join(r.root, 'a.md'))
+      r.write('b.md', numbered('新', 1, 9) + numbered('元', 10, 20))
+    },
+    theirs: [writes('a.md', numbered('元', 1, 11) + bad)],
+    want: ['b.md:12 prh'],
+  },
+  {
+    name: '2 つのブランチをまとめて取り込む',
+    ours: writes('a.md', bad),
+    theirs: [writes('b.md', bad), writes('c.md', bad)],
+    resolve: writes('d.md', bad),
+    want: ['d.md:1 prh'],
+  },
+]
+
+test('マージのコミット', async t => {
+  for (const mergeCase of mergeCases) {
+    await t.test(mergeCase.name, () => {
+      const repo = newRepo()
+      startMerge(repo, mergeCase)
+      const { status, found, stderr } = prose(repo.root, ['--staged'])
+      assert.deepEqual(found, mergeCase.want, stderr)
+      assert.equal(status, mergeCase.want.length > 0 ? 1 : 0, stderr)
+    })
+  }
+  // linked worktree のフックには GIT_DIR が渡り、MERGE_HEAD は .git/worktrees の下にある
+  for (const { name, text, want } of [
+    { name: '取り込んだ文では止めない', text: '両方\n', want: undefined },
+    { name: '解消するときに書いた文で止める', text: bad, want: /a\.md:1: / },
+  ]) {
+    await t.test(`linked worktree のフックで、${name}`, () => {
+      const repo = newRepo()
+      repo.write('a.md', '元\n')
+      repo.commit()
+      const tree = join(repo.root, 'tree')
+      repo.git('worktree', 'add', '-q', '-b', 'work', tree)
+      const inTree = (...args: string[]) => repo.git('-C', tree, ...args)
+      writeFileSync(join(tree, 'a.md'), 'こちら\n')
+      inTree('commit', '-q', '-a', '-m', 'x')
+      repo.write('a.md', 'あちら\n')
+      repo.write('b.md', bad)
+      repo.git('add', 'a.md', 'b.md')
+      repo.git('commit', '-q', '-m', 'x')
+      assert.throws(() => inTree('merge', 'main'))
+      writeFileSync(
+        join(repo.root, '.git/hooks/pre-commit'),
+        `#!/bin/sh\nexec bash '${join(here, 'run.sh')}' --staged\n`,
+        { mode: 0o755 },
+      )
+      writeFileSync(join(tree, 'a.md'), text)
+      inTree('add', '-A')
+      const commit = () => inTree('commit', '-q', '-m', 'x')
+      if (want) assert.throws(commit, want)
+      else commit()
+    })
+  }
+})
+
 type ErrorCase = {
   name: string
   // 検査するディレクトリと環境変数を変えるときだけ返す
@@ -1115,6 +1349,21 @@ const errorCases: ErrorCase[] = [
     args: ['--staged'],
     want: /衝突が残っている/,
   },
+  ...[
+    { name: '空', text: '', want: /取り込むコミットを読めない.*MERGE_HEAD/ },
+    { name: '2 行目が壊れている', text: 'HEAD\n--all\n', want: /取り込むコミットを読めない/ },
+    { name: 'コミットがない', text: `${'1'.repeat(40)}\n`, want: /bad object/ },
+    { name: 'ファイルではない', text: undefined, want: /EISDIR/ },
+  ].map(({ name, text, want }) => ({
+    name: `MERGE_HEAD が読めない (${name})`,
+    setup(r: Repo) {
+      r.commit()
+      if (text === undefined) mkdirSync(join(r.root, '.git/MERGE_HEAD'))
+      else r.write('.git/MERGE_HEAD', text.replace('HEAD', r.git('rev-parse', 'HEAD').trim()))
+    },
+    args: ['--staged'],
+    want,
+  })),
   ...[[], ['--staged']].map(args => ({
     name: `変更前の内容を読めない (${args[0] ?? '引数なし'})`,
     setup(r: Repo) {
