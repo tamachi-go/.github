@@ -29,3 +29,5 @@ oxfmt
 oxlintrc
 oxfmtrc
 unmatch
+norc
+shellcheckrc

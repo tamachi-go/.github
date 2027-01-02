@@ -66,11 +66,12 @@ depends = ["ts:deps"]
 run = "node_modules/.bin/tsc"
 
 # sh:* と actionlint では、対象が 1 つもないまま成功しないよう、先に --error-unmatch で落とす
+# --norc がないと、ホームや親ディレクトリにある各自の shellcheckrc で結果が変わる
 [tasks."sh:lint"]
 description = "追跡しているシェルスクリプトを shellcheck で検査する"
 run = """
 git ls-files --error-unmatch '*.sh' >/dev/null
-git ls-files -z '*.sh' | xargs -0 shellcheck
+git ls-files -z '*.sh' | xargs -0 shellcheck --norc
 """
 
 # shfmt は -i や -s などの書式のオプションを渡すと .editorconfig を読まなくなるので渡さない
