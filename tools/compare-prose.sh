@@ -49,7 +49,7 @@ findings() {
 	count=$(sed -n "s/$pattern/\1/p" "$work/output")
 	sed "/$pattern/,\$d" "$work/output" >"$3"
 	if [ "$count" != "$(lines "$3")" ]; then
-		echo "検査の出力を読めません。tools/_textlint/prose.ts の出力の形を変えたなら、tools/compare-prose.sh も直してください" >&2
+		echo "検査の出力を読めません。tools/_textlint/prose.ts の件数の行を変えたなら、tools/compare-prose.sh の pattern を、変更前と変更後の両方の形を読めるように直してください" >&2
 		return 1
 	fi
 }
