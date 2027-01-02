@@ -102,7 +102,7 @@ const over = `${a(101)}\n`;
 const length = 'sentence-length';
 const redundant = 'ja-no-redundant-expression';
 
-// want は「行 ルール」の一覧
+// 期待する指摘 (want) は「行 ルール」の形で書く
 const textCases = [
   { text: a(99), want: [] },
   { text: a(100), want: [] },
@@ -127,6 +127,14 @@ const textCases = [
   { text: `> ${a(101)}`, want: [] },
   { text: '`'.concat('x'.repeat(100), '`だ'), want: [`1 ${length}`] },
   { text: '設定を変更することができる。', want: [`1 ${redundant}`] },
+  // 続きの行の字下げや、原文と長さが違う書き方があっても、行がずれない
+  ...[
+    '- 一。\n  二。\n  三。\n  設定を行う。', '1. 一。\n   二。\n   三。\n   設定を行う。', '- 一\n  - 二。\n    三。\n    設定を行う。', '一。\n      二。\n\t三。\n   設定を行う。',
+    '- 一 **二\n  三**\n  四\n  **設定を行う**', '&amp;&lt;&copy;&#x1f600;\n\\*\\*。\n三。\n設定を行う。', '- 一 `a\n  b`。\n  三。\n  設定を行う。', '- 一。  \n  二。<br>\n  三。\n  設定を行う。',
+  ].map((text) => ({ text, want: [`4 ${redundant}`] })),
+  { text: '- 一。\n  二。\n  三。\n  テストを流す。', want: ['4 prh'] },
+  { text: `- 一。\n  二。\n  三。\n  ${a(101)}`, want: [`4 ${length}`] },
+  { text: '> 一。\n> 設定を行う。', want: [] },
   { text: '\ufeffテストを流す。', want: ['1 prh'] },
   { text: '`v1` は新しい版\n\n次の段落', want: ['1 prh'] },
   // 実行する
@@ -156,9 +164,10 @@ const textCases = [
     '確かめない', '確かめなければ', '確かめなさい', '- 値を確かめ', '両方で確かめ<br>', '値を確かめ。', '確かめもしない', '確かめもせず', '確かめる。',
   ].map((text) => ({ text, want: [] })),
   // 検出する
-  ...['検査が誤字を拾う', 'CI で文書の誤りを拾えない', 'lint が拾った誤り', 'cSpell は誤字を拾わない', 'テストで拾えないバグ'].map((text) => ({ text, want: ['1 prh'] })),
+  ...['検査が誤字を拾う', 'CI で文書の誤りを拾えない', 'lint が拾った誤り', 'cSpell は誤字を拾わない', 'テストで拾えないバグ',
+    'lint が拾う', 'lint が拾う<br>', '検査で拾えないこと', 'この不具合はテストでは拾えない', '誤りは lint が拾う', '誤りは lint が拾います。', 'テストで拾えない', 'cSpell は拾わない'].map((text) => ({ text, want: ['1 prh'] })),
   ...['ゴミを拾う', 'テストではマイクが拾う', 'テストでノイズを拾う', '環境変数を拾わない', '検査が終わる。誤字を拾う', 'CI で環境変数を拾う', 'CI は .env を拾う',
-    'テストで使う値を設定から拾う', 'テストで使うフィクスチャを拾う', 'テストで拾えない', '人が誤字を拾う'].map((text) => ({ text, want: [] })),
+    'テストで使う値を設定から拾う', 'テストで使うフィクスチャを拾う', 'テストで拾う値', 'テストで拾う `PORT`', 'テストで拾う**値**', '人が誤字を拾う'].map((text) => ({ text, want: [] })),
   // 既知のリスク
   { text: '前からある危険', want: ['1 prh'] },
   { text: '前からある機能の危険', want: [] },
@@ -216,6 +225,21 @@ const modeCases = [
     change: (r) => r.write('a.md', `${after}\n`),
     want: [`a.md:${lines} ${rule}`],
   })),
+  ...[
+    { title: '変えた行の指摘を出す', before: '短い。', third: '三。', want: [`a.md:4 ${redundant}`] },
+    { title: '変えていない次の行の指摘は出さない', before: '設定を行う。', third: '変えた。', want: [] },
+  ].flatMap(({ title, before, third, want }) =>
+    [['- ', '  '], ['- 親\n\n  1. ', '     ']].map(([first, rest]) => {
+      const text = (...lines) => `${first}${lines.join(`\n${rest}`)}\n`;
+      const shifted = want.map((line) => line.replace('4', String(3 + first.split('\n').length)));
+      return {
+        name: `字下げした続きの行で、${title} (${rest.length} 文字)`,
+        base: { 'a.md': text('一。', '二。', '三。', before) },
+        change: (r) => r.write('a.md', text('一。', '二。', third, '設定を行う。')),
+        want: shifted,
+      };
+    }),
+  ),
   {
     name: '同じ段落の別の文は出さない',
     base: { 'a.md': '短い。\nテストを流す。\n短い<br>\nテストを流す\n' },
