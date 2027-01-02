@@ -13,7 +13,7 @@
     - 共通: `cspell` と、textlint を入れたリポジトリの `prose`
     - kandogo・tinygo-packages-driver: 共通のものと `ci-ok`
     - slide: 共通のものと `build`
-    - .github: 共通のものと `cspell-consumers`・`Test the prose checker`・`Test the prose comparison and check consumer lists`・`Test the copied script checker`・`Test the relevant change detection`
+    - .github: 共通のものと `cspell-consumers`・`Test the prose checker`・`Test the prose comparison and check consumer lists`・`Test the copied script checker`・`Test the relevant change detection`・`Check this repository`・`Test the repo checker`
 - [ ] Code security
   - public: org の構成「tamachi-go default」が新規 public リポジトリに自動で適用されます (Dependabot alerts・secret scanning・push protection・Private vulnerability reporting)。
   - private: GitHub Advanced Security ベースの org 構成を使えないため、Settings → Code security で Dependabot alerts を手動で ON にします。Dependabot security updates は OFF のままにします (修正 PR は Renovate が出すため)。
