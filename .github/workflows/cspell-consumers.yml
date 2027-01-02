@@ -1,4 +1,4 @@
-name: cSpell (使う側)
+name: cSpell consumers
 
 # 各リポジトリは mise.toml の SPELL_SHA に固定したこのリポジトリのコミットの tools/_cspell を tools/spell.sh で使い、SPELL_SHA は Renovate が main に合わせて上げて自動でマージする
 # そのため変える PR のうちに、public のリポジトリの main を PR の版で全体検査して、マージすると各リポジトリの Renovate の PR で誤字が出るものを止める
@@ -21,7 +21,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: 関係するファイルが変わったか
+      - name: Check for relevant changes
         id: changes
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -36,7 +36,7 @@ jobs:
           version: 2026.12.14
       # 使う側のディレクトリでは mise がそのリポジトリの設定 (.node-version など) を読むので、node のパスをここで決めて渡す
       # 各リポジトリの mise.toml の SPELL_SHA の代わりに、PR の版 (checkout したマージコミット) をここから取ってこさせる
-      - name: node のパスと PR の版を決める
+      - name: Set the node path and PR version
         if: steps.changes.outputs.relevant == 'true'
         run: |
           node=$(mise which node)
@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
 
       # Renovate の PR は SPELL_SHA だけを上げるので、各リポジトリにコミットされている (古いかもしれない) tools/spell.sh で PR の版を流す
-      - name: slide を PR の版で見る
+      - name: Check slide with the PR version
         if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         working-directory: consumers/slide
         run: |
@@ -92,7 +92,7 @@ jobs:
             exit 1
           fi
           bash tools/spell.sh
-      - name: assets を PR の版で見る
+      - name: Check assets with the PR version
         if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         working-directory: consumers/assets
         run: |
@@ -106,7 +106,7 @@ jobs:
             exit 1
           fi
           bash tools/spell.sh
-      - name: printgocco を PR の版で見る
+      - name: Check printgocco with the PR version
         if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         working-directory: consumers/printgocco
         run: |
@@ -121,7 +121,7 @@ jobs:
           fi
           bash tools/spell.sh
       # kandogo の lefthook と CI は make spell から mise run spell を呼ぶが、make と kandogo の mise のツール (go など) に頼らないよう、ここでもほかと同じく tools/spell.sh を直接流す
-      - name: kandogo を PR の版で見る
+      - name: Check kandogo with the PR version
         if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         working-directory: consumers/kandogo
         run: |
@@ -135,7 +135,7 @@ jobs:
             exit 1
           fi
           bash tools/spell.sh
-      - name: tinygo-packages-driver を PR の版で見る
+      - name: Check tinygo-packages-driver with the PR version
         if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         working-directory: consumers/tinygo-packages-driver
         run: |
@@ -151,7 +151,7 @@ jobs:
           bash tools/spell.sh
 
       # これから各リポジトリに写す PR の tools/spell.sh も、空のキャッシュから取ってくるところから試す
-      - name: PR の tools/spell.sh で PR の版を取ってくる
+      - name: Fetch the PR version with tools/spell.sh from the PR
         if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         working-directory: consumers/slide
         run: |
