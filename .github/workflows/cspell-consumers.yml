@@ -158,7 +158,7 @@ jobs:
           mkdir -p tools
           cp "$GITHUB_WORKSPACE/tools/spell.sh" tools/spell.sh
           SPELL_CACHE_DIR=$RUNNER_TEMP/spell-pr-entry bash tools/spell.sh
-  # 各ワークフローが使う判定なので、変わったファイルによらず毎回試す
+  # 必須チェックを省くかを決める判定なので、変わったファイルによらず毎回試す
   test:
     name: Test the relevant change detection
     runs-on: ubuntu-latest
