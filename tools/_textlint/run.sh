@@ -28,7 +28,7 @@ if [ ! -d "$deps/node_modules/textlint" ]; then
 	tmp=$(mktemp -d "$deps_dir/.tmp/XXXXXX")
 	cp "$here/package.json" "$here/package-lock.json" "$tmp/"
 	# 標準出力は検査の結果だけにする
-	# 型検査の道具 (devDependencies) は検査に使わないので入れない
+	# lint・整形・型検査の道具 (devDependencies) は検査に使わないので入れない
 	(cd "$tmp" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund) >&2
 	store=$key.${tmp##*/}
 	mv "$tmp" "$deps_dir/$store"

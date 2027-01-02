@@ -1,160 +1,207 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import type { ASTNodeTypes, TxtHtmlNode, TxtNode, TxtNodeRange, TxtParagraphNode } from '@textlint/ast-node-types';
-import type { TextlintPluginCreator, TextlintRuleContext, TextlintRuleModule, TextlintRuleOptions, TextlintRuleReporter } from '@textlint/types';
-import { type LineRange, lineRange } from './lines.ts';
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type {
+  ASTNodeTypes,
+  TxtHtmlNode,
+  TxtNode,
+  TxtNodeRange,
+  TxtParagraphNode,
+} from '@textlint/ast-node-types'
+import type {
+  TextlintPluginCreator,
+  TextlintRuleContext,
+  TextlintRuleModule,
+  TextlintRuleOptions,
+  TextlintRuleReporter,
+} from '@textlint/types'
+import { type LineRange, lineRange } from './lines.ts'
 
-type Syntax = typeof ASTNodeTypes;
-type TextlintConfig = { rules?: { prh?: { rulePaths?: string[] }; [ruleId: string]: TextlintRuleOptions | boolean | undefined } };
+type Syntax = typeof ASTNodeTypes
+type TextlintConfig = {
+  rules?: {
+    prh?: { rulePaths?: string[] }
+    [ruleId: string]: TextlintRuleOptions | boolean | undefined
+  }
+}
 
 // first・last は指摘の行、scope は指摘を含む文の行
-export type Finding = LineRange & { ruleId: string; message: string; scope: LineRange };
-export type ProseLinter = (text: string) => Promise<Finding[]>;
+export type Finding = LineRange & { ruleId: string; message: string; scope: LineRange }
+export type ProseLinter = (text: string) => Promise<Finding[]>
 
-const here = dirname(fileURLToPath(import.meta.url));
-const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+const here = dirname(fileURLToPath(import.meta.url))
+const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
 
-const isHtml = (node: TxtNode, { Html }: Syntax): node is TxtHtmlNode => node.type === Html;
+const isHtml = (node: TxtNode, { Html }: Syntax): node is TxtHtmlNode => node.type === Html
 const isBreak = (node: TxtNode, syntax: Syntax) =>
-  node.type === syntax.Break || (isHtml(node, syntax) && /^<br\s*\/?>$/i.test(node.value));
-const linterOf = (rule: TextlintRuleModule): TextlintRuleReporter => (typeof rule === 'function' ? rule : rule.linter);
+  node.type === syntax.Break || (isHtml(node, syntax) && /^<br\s*\/?>$/i.test(node.value))
+const linterOf = (rule: TextlintRuleModule): TextlintRuleReporter =>
+  typeof rule === 'function' ? rule : rule.linter
 
 // sentence-length と sentence-splitter は <br> と強制改行 (行末の空白 2 つや \) を文の区切りとみなさず、句点のない文をつなげるため、そこで段落を分ける
 function splitAtBreaks(node: TxtParagraphNode, syntax: Syntax): TxtParagraphNode[] {
-  let part: TxtParagraphNode['children'][number][] = [];
-  const parts = [part];
+  let part: TxtParagraphNode['children'][number][] = []
+  const parts = [part]
   for (const child of node.children) {
-    if (isBreak(child, syntax)) parts.push((part = []));
-    else part.push(child);
+    if (isBreak(child, syntax)) parts.push((part = []))
+    else part.push(child)
   }
-  return parts.flatMap((children) => {
-    const first = children[0];
-    const last = children.at(-1);
-    if (!first || !last) return [];
-    const range: TxtNodeRange = [first.range[0], last.range[1]];
-    const loc = { start: first.loc.start, end: last.loc.end };
-    const raw = node.raw.slice(range[0] - node.range[0], range[1] - node.range[0]);
-    return [{ ...node, parent: node.parent, children, range, loc, raw }];
-  });
+  return parts.flatMap(children => {
+    const first = children[0]
+    const last = children.at(-1)
+    if (!first || !last) return []
+    const range: TxtNodeRange = [first.range[0], last.range[1]]
+    const loc = { start: first.loc.start, end: last.loc.end }
+    const raw = node.raw.slice(range[0] - node.range[0], range[1] - node.range[0])
+    return [{ ...node, parent: node.parent, children, range, loc, raw }]
+  })
 }
 
 function perLine(rule: TextlintRuleModule): TextlintRuleReporter {
   return (context, options) => {
-    const handlers = linterOf(rule)(context, options);
-    const { Paragraph } = context.Syntax;
-    const check = handlers[Paragraph];
-    if (!check) throw new Error('sentence-length が段落を検査しません');
+    const handlers = linterOf(rule)(context, options)
+    const { Paragraph } = context.Syntax
+    const check = handlers[Paragraph]
+    if (!check) throw new Error('sentence-length が段落を検査しません')
     return {
       ...handlers,
       [Paragraph](node: TxtParagraphNode) {
-        for (const part of splitAtBreaks(node, context.Syntax)) check(part);
+        for (const part of splitAtBreaks(node, context.Syntax)) check(part)
       },
-    };
-  };
+    }
+  }
 }
 
 // prh には文字列の前後に何があるかが渡らないので、先頭と末尾に印を付けて辞書で見分けられるようにする。印の意味は prh.yml に書いてある
 function markAround(rule: TextlintRuleModule): TextlintRuleReporter {
   return (context, options) => {
-    const { Code, Paragraph, Header, TableCell } = context.Syntax;
-    const containers: string[] = [Paragraph, Header, TableCell];
+    const { Code, Paragraph, Header, TableCell } = context.Syntax
+    const containers: string[] = [Paragraph, Header, TableCell]
     // 直前 (-1) か直後 (1) の印
     const mark = (node: TxtNode, step: -1 | 1): string => {
-      const { parent } = node;
-      if (!parent) return '';
-      const next = parent.children[parent.children.findIndex((child) => child === node) + step];
-      if (next) return next.type === Code ? '`' : isBreak(next, context.Syntax) ? '。' : '';
-      return containers.includes(parent.type) ? '。' : mark(parent, step);
-    };
-    const getSource = (node: TxtNode) => mark(node, -1) + context.getSource(node) + mark(node, 1);
+      const { parent } = node
+      if (!parent) return ''
+      const next = parent.children[parent.children.findIndex(child => child === node) + step]
+      if (next) return next.type === Code ? '`' : isBreak(next, context.Syntax) ? '。' : ''
+      return containers.includes(parent.type) ? '。' : mark(parent, step)
+    }
+    const getSource = (node: TxtNode) => mark(node, -1) + context.getSource(node) + mark(node, 1)
     const report: TextlintRuleContext['report'] = (node, { message, index }) => {
-      if (index === undefined) throw new Error(`prh の指摘に位置がありません: ${message}`);
-      context.report(node, new context.RuleError(message, { index: index - mark(node, -1).length }));
-    };
+      if (index === undefined) throw new Error(`prh の指摘に位置がありません: ${message}`)
+      context.report(node, new context.RuleError(message, { index: index - mark(node, -1).length }))
+    }
     // Object.create は any を返すので、ここで型を付ける
-    const marked: TextlintRuleContext = Object.create(context, { getSource: { value: getSource }, report: { value: report } });
-    return linterOf(rule)(marked, options);
-  };
+    const marked: TextlintRuleContext = Object.create(context, {
+      getSource: { value: getSource },
+      report: { value: report },
+    })
+    return linterOf(rule)(marked, options)
+  }
 }
 
-const wrappers: Partial<Record<string, (rule: TextlintRuleModule) => TextlintRuleReporter>> = { 'sentence-length': perLine, prh: markAround };
+const wrappers: Partial<Record<string, (rule: TextlintRuleModule) => TextlintRuleReporter>> = {
+  'sentence-length': perLine,
+  prh: markAround,
+}
 
 // sentence-splitter の公開する型は、古い @textlint/ast-node-types を参照していて textlint のノードと合わない
-type SplitAST = (paragraph: TxtParagraphNode) => { children: { type: string; range: TxtNodeRange }[] };
+type SplitAST = (paragraph: TxtParagraphNode) => {
+  children: { type: string; range: TxtNodeRange }[]
+}
 
 // 何も指摘せず、文の範囲を ranges に集めるルール
 function collectSentences(splitAST: SplitAST, ranges: TxtNodeRange[]): TextlintRuleReporter {
   return ({ Syntax }) => ({
     [Syntax.Paragraph](node) {
       for (const part of splitAtBreaks(node, Syntax)) {
-        ranges.push(...splitAST(part).children.filter(({ type }) => type === 'Sentence').map(({ range }) => range));
+        ranges.push(
+          ...splitAST(part)
+            .children.filter(({ type }) => type === 'Sentence')
+            .map(({ range }) => range),
+        )
       }
     },
     [Syntax.Header](node) {
-      ranges.push(node.range);
+      ranges.push(node.range)
     },
-  });
+  })
 }
 
 // prh は rules がなければ何も指摘せず、pattern がなければ expected をパターンにする。どちらも綴りを誤ると黙って 0 件になる
 function checkDictionary(prh: typeof import('prh'), path: string): void {
-  const { rules } = prh.fromYAMLFilePath(path);
-  if (!rules?.length) throw new Error(`${path} に rules がないか、空です`);
-  const broken = rules.find(({ raw }) => !raw.pattern && !raw.patterns);
-  if (broken) throw new Error(`${path} の「${broken.expected}」に pattern か patterns がありません`);
+  const { rules } = prh.fromYAMLFilePath(path)
+  if (!rules?.length) throw new Error(`${path} に rules がないか、空です`)
+  const broken = rules.find(({ raw }) => !raw.pattern && !raw.patterns)
+  if (broken) throw new Error(`${path} の「${broken.expected}」に pattern か patterns がありません`)
 }
 
 // textlint の loadTextlintrc は設定を読めないとルールなしで続けて 0 件になるので、設定とルールを自分で読む
 export function createProseLinter(modulesDir: string): ProseLinter {
-  const require = createRequire(join(modulesDir, 'package.json'));
+  const require = createRequire(join(modulesDir, 'package.json'))
   // require の結果は any なので、読み込む箇所で型を付ける。型検査にも同じ package-lock.json のバージョンを使う
   const load = <T>(name: string): T => {
-    const module: T & { default?: T } = require(name);
-    return module.default ?? module;
-  };
-  const { createLinter }: typeof import('textlint') = require('textlint');
-  const { TextlintKernelDescriptor }: typeof import('@textlint/kernel') = require('@textlint/kernel');
-  const configPath = join(here, '.textlintrc.json');
-  const config: TextlintConfig = JSON.parse(readFileSync(configPath, 'utf8'));
-  const rules = config.rules ?? {};
-  if (Object.keys(rules).length === 0) throw new Error(`${configPath} に rules がないか、空です`);
-  // ルールが使うものと同じバージョンを読む
-  const requireFrom = (name: string) => createRequire(require.resolve(name));
-  for (const path of rules.prh?.rulePaths ?? []) {
-    const prh: typeof import('prh') = requireFrom('textlint-rule-prh')('prh');
-    checkDictionary(prh, join(here, path));
+    const module: T & { default?: T } = require(name)
+    return module.default ?? module
   }
-  const { splitAST }: { splitAST: SplitAST } = requireFrom('textlint-rule-sentence-length')('sentence-splitter');
-  const sentences: TxtNodeRange[] = [];
+  const { createLinter }: typeof import('textlint') = require('textlint')
+  const {
+    TextlintKernelDescriptor,
+  }: typeof import('@textlint/kernel') = require('@textlint/kernel')
+  const configPath = join(here, '.textlintrc.json')
+  const config: TextlintConfig = JSON.parse(readFileSync(configPath, 'utf8'))
+  const rules = config.rules ?? {}
+  if (Object.keys(rules).length === 0) throw new Error(`${configPath} に rules がないか、空です`)
+  // ルールが使うものと同じバージョンを読む
+  const requireFrom = (name: string) => createRequire(require.resolve(name))
+  for (const path of rules.prh?.rulePaths ?? []) {
+    const prh: typeof import('prh') = requireFrom('textlint-rule-prh')('prh')
+    checkDictionary(prh, join(here, path))
+  }
+  const { splitAST }: { splitAST: SplitAST } = requireFrom('textlint-rule-sentence-length')(
+    'sentence-splitter',
+  )
+  const sentences: TxtNodeRange[] = []
   const linter = createLinter({
     descriptor: new TextlintKernelDescriptor({
       configBaseDir: here,
       rules: [
         ...Object.entries(rules).map(([ruleId, options]) => {
-          const rule = load<TextlintRuleModule>(`textlint-rule-${ruleId}`);
-          return { ruleId, rule: wrappers[ruleId]?.(rule) ?? rule, options };
+          const rule = load<TextlintRuleModule>(`textlint-rule-${ruleId}`)
+          return { ruleId, rule: wrappers[ruleId]?.(rule) ?? rule, options }
         }),
         { ruleId: 'sentences', rule: collectSentences(splitAST, sentences) },
       ],
       filterRules: [],
-      plugins: [{ pluginId: 'markdown', plugin: load<TextlintPluginCreator>('@textlint/textlint-plugin-markdown') }],
+      plugins: [
+        {
+          pluginId: 'markdown',
+          plugin: load<TextlintPluginCreator>('@textlint/textlint-plugin-markdown'),
+        },
+      ],
     }),
-  });
+  })
 
   // 変更した行と重なるかは、指摘の行ではなく、指摘を含む文の行 (scope) で決める
-  return async (text) => {
-    sentences.length = 0;
-    const { messages } = await linter.lintText(text, 'text.md');
+  return async text => {
+    sentences.length = 0
+    const { messages } = await linter.lintText(text, 'text.md')
     return (
       messages
         // 100 字は日本語の文の目安なので、英語だけの文には当てはめない
-        .filter(({ ruleId, range }) => ruleId !== 'sentence-length' || japanese.test(text.slice(...range)))
+        .filter(
+          ({ ruleId, range }) =>
+            ruleId !== 'sentence-length' || japanese.test(text.slice(...range)),
+        )
         .map(({ ruleId, message, range }) => {
-          const sentence = sentences.find(([start, end]) => start <= range[0] && range[0] < end);
-          return { ruleId, message, ...lineRange(text, range), scope: lineRange(text, sentence ?? range) };
+          const sentence = sentences.find(([start, end]) => start <= range[0] && range[0] < end)
+          return {
+            ruleId,
+            message,
+            ...lineRange(text, range),
+            scope: lineRange(text, sentence ?? range),
+          }
         })
-    );
-  };
+    )
+  }
 }

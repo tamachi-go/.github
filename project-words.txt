@@ -24,3 +24,7 @@ PATHSPECS
 shellcheck
 icase
 esac
+oxlint
+oxfmt
+oxlintrc
+oxfmtrc

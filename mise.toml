@@ -11,12 +11,12 @@ node = "26.15.1" # tools/_cspell・tools/_textlint の npm ci と、cspell・tex
 description = "cspell でスペルチェックする (引数なしで追跡しているファイル全体、引数でファイルを指定)"
 run = "bash tools/_cspell/run.sh"
 
-# textlint・ルール・TypeScript のバージョンは tools/_textlint の package.json と package-lock.json で固定する
+# textlint・ルールと、ts:* のタスクで使う道具のバージョンは tools/_textlint の package.json と package-lock.json で固定する
 [tasks.prose]
 description = "Markdown の日本語を textlint で検査する (引数なしで main から変更した行、--staged でステージした行、--all で全体)"
 run = "bash tools/_textlint/run.sh"
 
-# tools/_textlint の TypeScript の型検査に使う依存を入れる。lock などが変わったときだけ入れ直す
+# tools/_textlint の TypeScript の lint・整形・型検査に使う依存を入れる。lock などが変わったときだけ入れ直す
 # mise run prose はこの node_modules を使わない (tools/_textlint/run.sh)
 [tasks."ts:deps"]
 hide = true
@@ -24,6 +24,24 @@ dir = "tools/_textlint"
 run = "npm ci --include=dev --ignore-scripts --no-audit --no-fund"
 sources = ["package.json", "package-lock.json"]
 outputs = ["node_modules/.package-lock.json"]
+
+[tasks."ts:lint"]
+description = "tools/_textlint の TypeScript を oxlint で検査する"
+dir = "tools/_textlint"
+depends = ["ts:deps"]
+run = "node_modules/.bin/oxlint --max-warnings 0"
+
+[tasks."ts:fmt"]
+description = "tools/_textlint の TypeScript を oxfmt で整形する"
+dir = "tools/_textlint"
+depends = ["ts:deps"]
+run = "node_modules/.bin/oxfmt '**/*.ts'"
+
+[tasks."ts:fmt:check"]
+description = "tools/_textlint の TypeScript が oxfmt で整形されているかを検査する"
+dir = "tools/_textlint"
+depends = ["ts:deps"]
+run = "node_modules/.bin/oxfmt --check '**/*.ts'"
 
 [tasks."ts:typecheck"]
 description = "tools/_textlint の TypeScript を型検査する"

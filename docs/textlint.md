@@ -54,13 +54,21 @@ mise run prose -- --all     # 追跡しているファイル全体
 
 ## スクリプトを変えるとき
 
-`tools/_textlint` のスクリプトは TypeScript で書き、Node.js でそのまま実行します。Node.js は型を検査しないので、変えたら `mise run ts:typecheck` も実行します。CI でも同じ検査をします。
+`tools/_textlint` のスクリプトは TypeScript で書き、Node.js でそのまま実行します。Node.js は型を検査しないので、変えたら次も実行します。
 
-検査に要る依存は `package.json` の `dependencies` に、型検査だけに使うものは `devDependencies` に書きます。`mise run prose` は `devDependencies` を入れません。型検査に使う依存は `tools/_textlint/node_modules` に入ります。
+```sh
+mise run ts:lint       # oxlint
+mise run ts:fmt        # oxfmt で整形する
+mise run ts:typecheck  # tsc
+```
+
+コミット時には、TypeScript かその設定を変えたときだけ同じ検査をします。CI でも検査します。規則と書式は slide リポジトリに合わせています。
+
+検査に要る依存は `package.json` の `dependencies` に、lint・整形・型検査だけに使うものは `devDependencies` に書きます。`mise run prose` は `devDependencies` を入れません。`ts:*` のタスクは、自分で依存を `tools/_textlint/node_modules` に入れます。
 
 ## バージョンを変えるとき
 
-textlint・ルール・TypeScript のバージョンは `tools/_textlint` の `package.json` と `package-lock.json` だけに書きます。更新は cSpell と同じく Renovate が行います ([Renovate の共通設定](./renovate.md))。
+textlint・ルールと、TypeScript・oxlint・oxfmt のバージョンは、`tools/_textlint` の 2 つのファイルだけに書きます。`package.json` と `package-lock.json` です。更新は cSpell と同じく Renovate が行います ([Renovate の共通設定](./renovate.md))。
 
 手元で lock を作り直すときは、`tools/_textlint` の `node_modules` と `package-lock.json` を消してから次を実行します。公開から 7 日たっていないバージョンを入れないためのオプションを付けています。
 

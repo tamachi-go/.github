@@ -73,6 +73,10 @@ jobs:
         if: steps.changes.outputs.relevant == 'true'
         with:
           version: 2026.12.14
+      - run: mise run ts:lint
+        if: steps.changes.outputs.relevant == 'true'
+      - run: mise run ts:fmt:check
+        if: steps.changes.outputs.relevant == 'true'
       # Node.js は型を検査せずに実行するので、型の誤りはここで止める
       - run: mise run ts:typecheck
         if: steps.changes.outputs.relevant == 'true'
