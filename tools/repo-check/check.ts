@@ -50,7 +50,7 @@ function fileFindings(files: string[]): Finding[] {
       return [
         {
           target: path,
-          message: `${path}: 検査の要否が決まっていない種類のファイルです。tamachi-go/.github の tools/repo-check/languages.ts の表に足してください。表に足したタグを待たずに例外にするときは、${allow(path)}`,
+          message: `${path}: 検査の要否が決まっていない種類のファイルです。tamachi-go/.github の tools/repo-check/languages.ts の表に足してください。表に足すのを待たずに例外にするときは、${allow(path)}`,
         },
       ]
     return []
