@@ -66,7 +66,18 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 
 ## 各リポジトリへの入れ方
 
-1. `.github/workflows/repo-check.yml` を置きます。Node.js は、リポジトリの `mise.toml` などで決めたバージョンを使います。決めていなければ、ランナーに入っているものを使います。
+1. 手元で検査を実行し、足りないものを見ます。調べるリポジトリの中で、次を実行します。
+
+   ```sh
+   clone=<このリポジトリの clone の絶対パス>
+   "$(mise -C "$clone" which node)" "$clone/tools/repo-check/check.ts"
+   ```
+
+   調べるリポジトリに Node.js がなくても動くよう、このリポジトリの `mise.toml` の Node.js を使います。`mise which` が失敗するときは、先にこのリポジトリの clone で `mise trust` と `mise install` を実行します。
+
+   指摘が出たら、道具を足すか、[例外](#例外の書き方) を書きます。検査は追跡しているファイルだけを見るので、新しく作ったファイルは `git add` してから実行し直します。
+
+2. `.github/workflows/repo-check.yml` を置きます。`<タグ>` には、[検査を変えるとき](#検査を変えるとき) の手順で付けたタグを書きます。Node.js は、リポジトリの `mise.toml` などで決めたバージョンを使います。決めていなければ、ランナーに入っているものを使います。
 
    TypeScript をそのまま実行するので、22.18 以降の Node.js が要ります。23 系は 23.6 以降です。それより古いと、検査せずにエラーで落ちます。
 
@@ -84,6 +95,7 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 
    jobs:
      check:
+       name: Check this repository
        runs-on: ubuntu-latest
        timeout-minutes: 15
        steps:
@@ -96,18 +108,9 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
          - uses: tamachi-go/.github/tools/repo-check@<タグ>
    ```
 
-2. `gh actions-lock` を実行し、`.github/workflows/actions.lock` もコミットします。
+3. `gh actions-lock` を実行し、`.github/workflows/actions.lock` もコミットします。
 
-`<タグ>` には、[検査を変えるとき](#検査を変えるとき) の手順で付けたタグを書きます。
-
-手元では、調べるリポジトリの中で次を実行します。調べるリポジトリに Node.js がなくても動くよう、このリポジトリの `mise.toml` の Node.js を使います。
-
-```sh
-clone=<このリポジトリの clone の絶対パス>
-"$(mise -C "$clone" which node)" "$clone/tools/repo-check/check.ts"
-```
-
-`mise which` が失敗するときは、先にこのリポジトリの clone で `mise install` を実行します。
+4. public のリポジトリでは、マージしたあとに、`main` のルールセットの必須チェックに `Check this repository` を足します。これは上の例のジョブの `name:` です。設定の場所は [新しく作るリポジトリのチェックリスト](./new-repo.md) にあります。
 
 ## 検査を変えるとき
 
