@@ -21,20 +21,26 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 | ワークフロー | `actionlint`                                       |
 
 - `gofmt` は、`.golangci.yml` の `formatters` で有効にして golangci-lint から動かしてもかまいません。
-- 表にない種類のファイルも落とします。[languages.ts](../tools/repo-check/languages.ts) に、必要な道具か、検査しないことを足してください。
+- 表にない種類のファイルも落とします。[languages.ts](../tools/repo-check/languages.ts) に、必要な道具か、検査しないことを足してください。表に足しても、新しいタグに上げるまでは各リポジトリで通りません。待てないときは、[例外](#例外の書き方) にします。
 - HTML・CSS・SQL は、まだどのリポジトリにも lint がないので検査しません。
 - `tools/spell.sh` と `tools/prose.sh` は、このリポジトリで検査しているので、シェルの有無の判定から除きます。
 
 ## 例外の書き方
 
-`.github/repo-check.json` に、対象と理由を書きます。対象は、JavaScript ならファイルのパス、道具なら `道具@ci` か `道具@hook` です。指摘にも、書く対象が出ます。
+`.github/repo-check.json` に、対象と理由を書きます。対象は次のとおりです。指摘にも、書く対象が出ます。
+
+- JavaScript と、表にない種類のファイル: ファイルのパス
+- 道具: `道具@ci` か `道具@hook`
 
 ```json
 {
   "static/app.js": "ブラウザがそのまま読む",
+  "config/app.ini": "設定ファイルで、プログラムではない",
   "shellcheck@hook": "時間がかかるので CI だけで検査する"
 }
 ```
+
+表にない種類のファイルの例外は、その種類を表に足したタグに上げると当てはまらなくなります。タグを上げる PR で、例外も消してください。
 
 ## 限界
 
@@ -60,7 +66,21 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 
 ## 各リポジトリへの入れ方
 
-1. `.github/workflows/repo-check.yml` を置きます。Node.js は、リポジトリの `mise.toml` などで決めたバージョンを使います。決めていなければ、ランナーに入っているものを使います。
+1. 手元で検査を実行し、足りないものを見ます。調べるリポジトリの中で、次を実行します。`<タグ>` は、このリポジトリの最新の `v*` タグです。
+
+   ```sh
+   checker=$(mktemp -d)
+   git clone --depth 1 --branch <タグ> https://github.com/tamachi-go/.github "$checker"
+   mise trust "$checker"
+   mise -C "$checker" install node
+   "$(mise -C "$checker" which node)" "$checker/tools/repo-check/check.ts"
+   ```
+
+   手元と CI で検査のバージョンが違うと、手元で通しても CI で落ちることがあります。そのため、手順 2 と同じタグを使います。調べるリポジトリに Node.js がなくても動くよう、このリポジトリの `mise.toml` の Node.js を使います。
+
+   指摘が出たら、指摘の文に従って直します。道具の呼び忘れ、JavaScript、表にない種類のファイルは、[例外](#例外の書き方) にもできます。検査は追跡しているファイルだけを見るので、新しく作ったファイルは `git add` してから、最後の行を実行し直します。
+
+2. `.github/workflows/repo-check.yml` を置きます。`<タグ>` には、手順 1 と同じタグを書きます。Node.js は、リポジトリの `mise.toml` などで決めたバージョンを使います。決めていなければ、ランナーに入っているものを使います。
 
    TypeScript をそのまま実行するので、22.18 以降の Node.js が要ります。23 系は 23.6 以降です。それより古いと、検査せずにエラーで落ちます。
 
@@ -78,6 +98,7 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 
    jobs:
      check:
+       name: Check this repository
        runs-on: ubuntu-latest
        timeout-minutes: 15
        steps:
@@ -90,18 +111,9 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
          - uses: tamachi-go/.github/tools/repo-check@<タグ>
    ```
 
-2. `gh actions-lock` を実行し、`.github/workflows/actions.lock` もコミットします。
+3. `gh actions-lock` (初回のみ `gh extension install github/gh-actions-lock`) を実行し、`.github/workflows/actions.lock` もコミットします。
 
-`<タグ>` には、[検査を変えるとき](#検査を変えるとき) の手順で付けたタグを書きます。
-
-手元では、調べるリポジトリの中で次を実行します。調べるリポジトリに Node.js がなくても動くよう、このリポジトリの `mise.toml` の Node.js を使います。
-
-```sh
-clone=<このリポジトリの clone の絶対パス>
-"$(mise -C "$clone" which node)" "$clone/tools/repo-check/check.ts"
-```
-
-`mise which` が失敗するときは、先にこのリポジトリの clone で `mise install` を実行します。
+4. public のリポジトリでは、マージしたあとに、`main` のルールセットの必須チェックに `Check this repository` を足します。これは上の例のジョブの `name:` です。設定の場所は [新しく作るリポジトリのチェックリスト](./new-repo.md) にあります。
 
 ## 検査を変えるとき
 
