@@ -213,13 +213,44 @@ const textCases: { text: string; want: string[] }[] = [
   { text: `短い<br>\n${a(101)}<br>\n短い`, want: [`2 ${length}`] },
   { text: `${a(60)}\n${a(60)}`, want: [`1-2 ${length}`] },
   { text: `${a(60)}[${a(30)}](https://example.com/${'x'.repeat(100)})`, want: [] },
-  { text: `${a(90)}[${a(11)}](https://example.com)`, want: [`1 ${length}`] },
+  { text: `${a(90)}[${a(9)}](https://example.com)`, want: [] },
+  { text: `${a(90)}[${a(10)}](https://example.com)`, want: [`1 ${length}`] },
   { text: `${a(60)} https://example.com/${'x'.repeat(100)} ${a(30)}`, want: [] },
   { text: `${a(60)} https://example.com/${a(60)}`, want: [`1 ${length}`] },
   { text: 'word '.repeat(40), want: [] },
   { text: `| 表 |\n| --- |\n| ${a(101)} |`, want: [] },
   { text: `> ${a(101)}`, want: [] },
-  { text: '`'.concat('x'.repeat(100), '`だ'), want: [`1 ${length}`] },
+  // インラインコードと URL は 1 字と数える
+  ...[
+    '`x`',
+    `\`${'x'.repeat(200)}\``,
+    `\`https://example.com/${'x'.repeat(100)}\``,
+    `https://example.com/${'x'.repeat(100)}`,
+    `<http://example.com/${'x'.repeat(100)}>`,
+    `**\`${'x'.repeat(100)}\`**`,
+    `*${'`xx`'}*`,
+    `~~**${'`xx`'}**~~`,
+  ].flatMap(one => [
+    { text: `${a(98)} ${one}`, want: [] },
+    { text: `${a(96)} ${one} あ`, want: [] },
+    { text: `${a(99)} ${one}`, want: [`1 ${length}`] },
+  ]),
+  // リンクは文字の数に、URL の 1 字を足す
+  ...[
+    `[あい](https://example.com/${'x'.repeat(100)})`,
+    '[あい](x.md "題")',
+    `**[あい](${'x'.repeat(100)}.md)**`,
+    `[あ${'`xxx`'}](x.md)`,
+    '[**`xxx`**.](x.md)',
+    '[あhttps://example.com](https://example.com)',
+  ].flatMap(link => [
+    { text: `${a(95)} ${link}`, want: [] },
+    { text: `${a(96)} ${link}`, want: [] },
+    { text: `${a(97)} ${link}`, want: [`1 ${length}`] },
+  ]),
+  // 参照形式のリンクは文に URL を書かないので、文字だけを数える
+  { text: `${a(97)}[あい${'`xxx`'}][x]\n\n[x]: https://example.com`, want: [] },
+  { text: `${a(98)}[あい${'`xxx`'}][x]\n\n[x]: https://example.com`, want: [`1 ${length}`] },
   // 原文の字下げ・絵文字・文字参照・太字などで、行がずれない
   ...[
     (x: string) => `- 一。\n  二。\n  三。\n  ${x}`,

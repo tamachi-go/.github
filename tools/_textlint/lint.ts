@@ -6,6 +6,7 @@ import type {
   ASTNodeTypes,
   TxtHeaderNode,
   TxtHtmlNode,
+  TxtLinkNode,
   TxtNode,
   TxtNodeRange,
   TxtParagraphNode,
@@ -41,6 +42,8 @@ const isBreak = (node: TxtNode, syntax: Syntax) =>
 const linterOf = (rule: TextlintRuleModule): TextlintRuleReporter =>
   typeof rule === 'function' ? rule : rule.linter
 
+type PhrasingContent = TxtParagraphNode['children'][number]
+type StaticPhrasingContent = TxtLinkNode['children'][number]
 type TextBlock = TxtParagraphNode | TxtHeaderNode | TxtTableCellNode
 type BlockPart = Pick<TextBlock, 'children' | 'range' | 'loc' | 'raw'>
 
@@ -63,6 +66,38 @@ function splitAtBreaks(node: TextBlock, syntax: Syntax): BlockPart[] {
   })
 }
 
+// 長さを 1 字と数えるものを置き換える文字。URL を 1 字に縮める .textlintrc.json の skipPatterns が、前の URL の続きとみなさないよう、ASCII 以外にする
+const oneCharacter = '…'
+
+// インラインコードと [文字](URL) の URL を 1 字にする。そのまま書いた URL は skipPatterns が先頭の h だけを残す
+function shorten(node: PhrasingContent): PhrasingContent {
+  if (node.type !== 'Link' && node.type !== 'LinkReference') return shortenStatic(node)
+  const children = node.children.map(shortenStatic)
+  if (node.type === 'LinkReference' || !node.raw.startsWith('[')) return { ...node, children }
+  const { end } = node.loc
+  const url: StaticPhrasingContent = {
+    type: 'Str',
+    value: oneCharacter,
+    raw: oneCharacter,
+    range: [node.range[1], node.range[1]],
+    loc: { start: end, end },
+  }
+  return { ...node, children: [...children, url] }
+}
+
+function shortenStatic(node: StaticPhrasingContent): StaticPhrasingContent {
+  switch (node.type) {
+    case 'Code':
+      return { ...node, value: oneCharacter }
+    case 'Emphasis':
+    case 'Strong':
+    case 'Delete':
+      return { ...node, children: node.children.map(shorten) }
+    default:
+      return node
+  }
+}
+
 function perLine(rule: TextlintRuleModule): TextlintRuleReporter {
   return (context, options) => {
     const handlers = linterOf(rule)(context, options)
@@ -73,7 +108,7 @@ function perLine(rule: TextlintRuleModule): TextlintRuleReporter {
       ...handlers,
       [Paragraph](node: TxtParagraphNode) {
         for (const part of splitAtBreaks(node, context.Syntax))
-          check({ ...node, parent: node.parent, ...part })
+          check({ ...node, parent: node.parent, ...part, children: part.children.map(shorten) })
       },
     }
   }
