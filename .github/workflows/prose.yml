@@ -1,0 +1,39 @@
+name: Prose
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  prose:
+    runs-on: ubuntu-latest
+    # npm ci などが止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 15
+    steps:
+      # PR の base との merge-base を探すのに履歴が要る
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@v5.7.0
+        with:
+          version: 2026.12.14
+      # main 以外に向けた PR では、向け先のブランチから変えた行だけを見る
+      - run: mise run prose
+        env:
+          PROSE_BASE: ${{ github.event.pull_request.base.sha }}
+  test:
+    name: Test the checker
+    runs-on: ubuntu-latest
+    # prose と同じ理由
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.7.0
+        with:
+          version: 2026.12.14
+      - run: node --test tools/_textlint/prose_test.mjs
