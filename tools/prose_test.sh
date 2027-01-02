@@ -192,6 +192,19 @@ count=$((count + 1))
 got=$(ls "$work/published/$stub")
 [ "$got" = tools ] || report '取得の直前に公開されたあとのキャッシュ' tools "$got"
 
+# 写した先の辞書に語を足さなくても、cSpell で指摘されないようにする
+count=$((count + 1))
+copied=$work/copied
+git init -q "$copied"
+mkdir -p "$copied/tools" "$copied/.github/workflows"
+cp "$script" "$copied/tools/"
+cp "$here/../workflow-templates/prose.yml" "$copied/.github/workflows/"
+echo "version: '0.2'" >"$copied/cspell.config.yaml"
+status=0
+got=$(cd "$copied" && SPELL_CACHE_DIR=$work/spell "$BASH" "$here/_cspell/run.sh" tools/prose.sh .github/workflows/prose.yml 2>&1) || status=$?
+[ "$status" -eq 0 ] && [[ $got == *'Files checked: 2, Issues found: 0 '* ]] ||
+	report '写すファイルの cSpell' '0: Files checked: 2, Issues found: 0' "$status: $got"
+
 good='手元でコマンドを実行する。'
 bad='手元でコマンドを流す。'
 finding='a.md:1: 流す => 実行する'

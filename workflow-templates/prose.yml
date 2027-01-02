@@ -1,6 +1,7 @@
 # 日本語の Markdown を、PR で変更した行だけ textlint で検査するワークフローです。
 # - tools/prose.sh と、mise.toml の [tools] の node・[tasks.prose] を置いてください (tamachi-go/.github の docs/textlint.md を参照)。
 # - 追加後に `gh actions-lock` を実行し、.github/workflows/actions.lock もコミットしてください。
+# cspell:words esac icase tamachi textlint
 name: Prose
 
 # 必須チェックにできるよう、paths で絞らずに毎回起動し、関係するファイルが変わっていなければすぐ成功で終わる

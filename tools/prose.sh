@@ -4,6 +4,7 @@
 # 今いるリポジトリの日本語の Markdown を、tamachi-go/.github のコミット PROSE_SHA の tools/_textlint で検査する
 # tamachi-go/.github の tools/prose.sh を変えずに写す。置き方と仕組みは https://github.com/tamachi-go/.github/blob/main/docs/textlint.md
 # フックが渡す GIT_INDEX_FILE などは相対パスのことがあり、検査でも使うので、cd せず、取得のときだけ外す
+# cspell:words esac tamachi textlint
 
 set -eu -o pipefail
 
