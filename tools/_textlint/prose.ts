@@ -12,7 +12,7 @@ import { createProseLinter, type Finding, type ProseLinter } from './lint.ts'
 
 class ProseError extends Error {}
 
-// readBefore は変更前の内容を読む。変更前に通常のファイルがなければ undefined
+// 変更前に通常のファイルがなければ、readBefore は undefined
 type Changes = { ranges: ChangedRange[]; readBefore: (() => Buffer) | undefined }
 // changes がなければファイル全体を検査する
 type Target = { path: string; read: () => Buffer; changes?: Changes }
@@ -175,7 +175,7 @@ async function check({ path, read, changes }: Target, lint: ProseLinter): Promis
   if (!changes) return findings
   const touched = findings.filter(({ sentence }) => touches(sentence.lines, changes.ranges))
   if (touched.length === 0 || !changes.readBefore) return touched
-  // 文字コードを UTF-8 に直す変更を止めないよう、変更前が UTF-8 でなければ、同じ指摘はないとみなす
+  // 文字コードを UTF-8 に直す変更もあるので、変更前が UTF-8 でなくてもエラーにせず、変わった行の指摘をすべて出す
   const before = decode(changes.readBefore())
   if (before === undefined) return touched
   return addedFindings(findings, await lint(before), changes.ranges)
