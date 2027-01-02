@@ -8,13 +8,18 @@ type Entry = { key: string; value: string; body: string; line: number }
 // 目標・スクリプト・タスクの名前から、実行するシェルのコマンドを引く。依存は make や mise run の呼び出しとして入れる
 export type Runners = Record<'make' | 'script' | 'task', Map<string, string>>
 
-const fold = (text: string) => text.replace(/\s*\n\s*/g, ' ')
+const fold = (text: string) =>
+  text
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+    .join(' ')
 
 export function readYaml(text: string): Entry[] {
   const lines = text.split(/\r?\n/)
   const entries: Entry[] = []
   for (let i = 0; i < lines.length; i++) {
-    const match = /^((?: *- +)* *)(["']?)([\w-]+)\2:(?: +(.*))?$/.exec(lines[i] ?? '')
+    const match = /^( *(?:- +)*)(["']?)([\w-]+)\2:(?: +(.*))?$/.exec(lines[i] ?? '')
     if (!match) continue
     const [, { length: column } = '', , key = '', rest = ''] = match
     let end = i + 1
@@ -65,16 +70,20 @@ export function readPackageJson(text: string): Map<string, string> {
 const tomlString = String.raw`'''[\s\S]*?'''|"""[\s\S]*?"""|'[^'\n]*'|"(?:\\.|[^"\\\n])*"`
 
 export function readMiseToml(text: string): Map<string, string> {
+  // 1 つの正規表現で配列全体に当てると、読めない要素があったときに終わらなくなるので、1 つずつ読む
   const strings = (section: string, key: string): string[] => {
-    const assignment = new RegExp(
-      `^${key}\\s*=\\s*(${tomlString}|\\[(?:${tomlString}|#.*|[\\s,])*\\])`,
-      'm',
-    )
-    const value = assignment.exec(section)?.[1] ?? ''
-    return [...value.matchAll(new RegExp(`${tomlString}|#.*`, 'g'))].map(([token]) => {
-      const body = token.replace(/^('''|"""|'|")([\s\S]*)\1$/, '$2')
-      return token.startsWith('"') ? body.replace(/\\(["\\])/g, '$1') : body
-    })
+    const assignment = new RegExp(`^${key}\\s*=\\s*(\\[?)`, 'm').exec(section)
+    if (!assignment) return []
+    const found: string[] = []
+    const rest = section.slice(assignment.index + assignment[0].length)
+    for (const [, string] of rest.matchAll(new RegExp(`(${tomlString})|#.*|[\\s,]+`, 'gy'))) {
+      if (string) {
+        const body = string.replace(/^('''|"""|'|")([\s\S]*)\1$/, '$2')
+        found.push(string.startsWith('"') ? body.replace(/\\(["\\])/g, '$1') : body)
+      }
+      if (!assignment[1]) break
+    }
+    return found
   }
   const sections = text.split(/^\[([\w."':-]+)\][ \t]*(?:#.*)?$/m)
   const tasks = new Map<string, string>()

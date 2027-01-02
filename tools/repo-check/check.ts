@@ -95,7 +95,7 @@ function toolFindings(files: string[], read: (path: string) => string): Finding[
   const golangci = readYaml(read('.golangci.yml') || read('.golangci.yaml'))
   const formatters = readYaml(golangci.find(({ key }) => key === 'formatters')?.body ?? '')
   const enabled = formatters.find(({ key }) => key === 'enable')
-  const formatsGo = /^[^#]*gofmt/m.test(`${enabled?.value}\n${enabled?.body}`)
+  const formatsGo = /^[^#\n]*gofmt/m.test(`${enabled?.value}\n${enabled?.body}`)
 
   return [...needed].flatMap(([tool, examples]) => {
     const pattern =

@@ -35,6 +35,7 @@ function check(files: Files, extra: NodeJS.ProcessEnv = {}, links: Files = {}) {
     cwd: root,
     env: { ...env, ...extra },
     encoding: 'utf8',
+    timeout: 10_000,
   })
   const lines = stdout.split('\n').filter(line => line && !line.startsWith('repo-check: '))
   return { status, stdout, stderr, lines }
@@ -245,6 +246,8 @@ table('make・pnpm・mise を経由する', [
     `run = """\n[ -n "$x" ]\nshellcheck a\n"""`,
     "run = '''\nshellcheck a\n'''",
     'run = [\n  "true", # comment\n  "shellcheck a",\n]',
+    `run = ['''true''', "shellcheck a"]`,
+    'run = ["shellcheck a", { task = "b" }]',
   ].map(run => ({
     name: `mise: ${run}`,
     files: viaShell('mise run sh:lint -- a', mise(`[tasks."sh:lint"]\n${run}\n`)),
@@ -263,6 +266,20 @@ table('make・pnpm・mise を経由する', [
     files: viaShell('mise run a', mise('[tasks.a]\nrun = "x"\n\n[tasks.b]\nrun = "shellcheck"\n')),
     want: missing,
   },
+])
+
+table('長い入力でも時間の上限までに終わる', [
+  { name: 'YAML の - の並び', files: { 'lefthook.yml': `${'-  '.repeat(40)}x\n` }, want: [] },
+  {
+    name: 'YAML の長い空白',
+    files: viaShell(`true\n          b${' '.repeat(200_000)}c`),
+    want: missing,
+  },
+  ...[`${'#'.repeat(60)}\n`, "'''a''', ".repeat(40)].map(text => ({
+    name: `mise の読めない配列: ${text.slice(0, 10)}`,
+    files: viaShell('mise run a', mise(`[tasks.a]\nrun = [\n${text}{ task = "b" }]\n`)),
+    want: missing,
+  })),
 ])
 
 const matrix = (values: string, run: string) =>
