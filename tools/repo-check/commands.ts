@@ -97,22 +97,64 @@ export function readMiseToml(text: string): Map<string, string> {
   return tasks
 }
 
-// Makefile の $(RUN) などは括弧で切れるので、続くコマンドはそのまま先頭に来る
+const unquoted =
+  /((?<![^\s;&|(])#.*|[^\S\n]+)|(?<!<)<<-?[ \t]*(["']?)([\w-]+)\2|[$<>]\(|\\.|'[^']*'|[^\s;&|()'"\\$<>#]+|[\s\S]/y
+const quoted = /\$\(|\\[\s\S]|[^"\\$]+|[\s\S]/y
+
+// $(...) の中は別のコマンドとして読み、外側では $ という語にする。Makefile の変数の $(RUN) も同じに読む
 function splitCommands(text: string): string[][] {
-  const commands: string[][] = [[]]
   const source = text.replace(/\\\r?\n/g, ' ').replace(/\$[({]MAKE[)}]/g, 'make')
-  const token = /#.*|[;&|()\n]|(?:\\.|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|[^\s;&|()'"\\])+/g
-  for (const [word] of source.matchAll(token)) {
-    if (word.startsWith('#')) continue
-    if (/^[;&|()\n]$/.test(word)) commands.push([])
-    else commands.at(-1)?.push(word.replace(/["']/g, ''))
+  const commands: string[][] = []
+  // words の最後は読みかけの語
+  const open = (isArray = false) => ({ isArray, inQuotes: false, words: [''] })
+  const close = ({ isArray, words }: ReturnType<typeof open>) => {
+    if (!isArray) commands.push(words.filter(Boolean))
   }
+  let scope = open()
+  const outer: (typeof scope)[] = []
+  let heredocEnds: string[] = []
+
+  for (let position = 0; position < source.length;) {
+    const pattern = scope.inQuotes ? quoted : unquoted
+    pattern.lastIndex = position
+    const [token = '', blank, , heredoc] = pattern.exec(source) ?? []
+    position = pattern.lastIndex
+
+    if (token === '"') scope.inQuotes = !scope.inQuotes
+    else if (blank) scope.words.push('')
+    else if (heredoc) heredocEnds.push(heredoc)
+    else if (!scope.inQuotes && /^[;&|()\n]$/.test(token)) {
+      const isArray = token === '(' && /^\w+\+?=$/.test(scope.words.at(-1) ?? '')
+      // 対になる括弧のない ) は case のパターンなので、コマンドとして残さない
+      if (!isArray && (token !== ')' || outer.length > 0)) close(scope)
+      if (!isArray) scope.words = ['']
+      if (token === '(') {
+        outer.push(scope)
+        scope = open(isArray)
+      }
+      if (token === ')') scope = outer.pop() ?? scope
+      if (token !== '\n') continue
+      for (const name of heredocEnds) {
+        const end = new RegExp(`^[ \\t]*${name}[ \\t]*$`, 'gm')
+        end.lastIndex = position
+        if (end.test(source)) position = end.lastIndex
+      }
+      heredocEnds = []
+    } else {
+      const substitutes = token === '$(' || (!scope.inQuotes && /^[<>]\($/.test(token))
+      scope.words.push(`${scope.words.pop()}${substitutes ? '$' : token.replace(/'/g, '')}`)
+      if (!substitutes) continue
+      outer.push(scope)
+      scope = open()
+    }
+  }
+  for (const unclosed of [...outer, scope]) close(unclosed)
   return commands
 }
 
 // 大文字の名前と数は、env -u NAME や xargs -n 1 のようなオプションの値
 const prefix =
-  /^(?:if|then|else|elif|while|until|do|!|\{|time|exec|env|nice|xargs|npx|-.*|\d+|[A-Z][A-Z\d_]*|\w+=.*)$/
+  /^(?:if|then|else|elif|while|until|do|!|\{|time|exec|env|nice|xargs|npx|\$+|-.*|\d+|[A-Z][A-Z\d_]*|\w+=.*)$/
 
 // シェルのコマンドから呼ばれるものを、make・pnpm・mise の先までたどって「名前 引数...」の形で返す
 // 目標の名前が変数なら、matrix の値をすべて当てはめる
