@@ -170,8 +170,27 @@ PROSE_URL=<このリポジトリの clone のパス> PROSE_SHA=<コミットの 
 
 各リポジトリに写した `tools/prose.sh` は、Renovate では新しくなりません。
 
-- `tools/prose.sh` を変えたときは、各リポジトリに手で写します。
+- `tools/prose.sh` を変えたときは、各リポジトリに手で写します。写し忘れは、[次の節](#写したスクリプトのずれを見る) の検査で見つけます。
 - `tools/_textlint/run.sh` と `tools/_cspell/clean.sh` は、古い `tools/prose.sh` も取得するので、移動や改名をしません。
+
+### 写したスクリプトのずれを見る
+
+[copied-scripts.yml](../.github/workflows/copied-scripts.yml) は、public の各リポジトリの `tools/prose.sh` と `tools/spell.sh` が、このリポジトリのものと同じかを見ます。
+
+- スクリプトを変える PR では、まだ写していないので必ずずれます。警告だけを出し、落としません。
+- `main` では毎週月曜に実行し、ずれか、`tools/spell.sh` がないリポジトリがあれば落とします。手動でも実行できます。
+- `tools/prose.sh` がまだないリポジトリは飛ばし、飛ばしたことを summary に出します。
+- 60 日活動がないと、GitHub が定期実行を無効にします。次の結果が `active` でなければ、Actions の画面から有効に戻します。
+
+  ```sh
+  gh api repos/tamachi-go/.github/actions/workflows/copied-scripts.yml --jq .state
+  ```
+
+private のリポジトリは手元で見ます。このリポジトリと調べるリポジトリの `main` を最新にしてから、このリポジトリの直下で次を実行します。比べるのは、このリポジトリの作業ツリーのファイルと、渡したリポジトリの `HEAD` のコミットです。
+
+```sh
+bash tools/check-copied-scripts.sh <リポジトリのパス>...
+```
 
 ## バージョンを変えるとき
 
