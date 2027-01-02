@@ -1311,15 +1311,50 @@ test('設定・辞書・スクリプトが壊れているときは止める', as
   const repo = newRepo()
   repo.write('a.md', '短い\n')
   repo.git('add', '-A')
+  // PROSE_SHA だけを上げる PR と同じく、変更した Markdown がない
+  const unchanged = newRepo()
+  unchanged.commit()
   for (const [i, { name, file, text, want }] of cases.entries()) {
     await t.test(name, () => {
       const copy = join(work, `copy-${i}`)
       cpSync(here, copy, { recursive: true, filter: path => !path.endsWith('node_modules') })
       if (text === undefined) rmSync(join(copy, file))
       else writeFileSync(join(copy, file), text)
-      const { status, stderr } = prose(repo.root, ['--all'], {}, copy)
-      assert.equal(status, 2, stderr)
-      assert.match(stderr, want)
+      for (const { root, args } of [
+        { root: repo.root, args: ['--all'] },
+        { root: unchanged.root, args: [] },
+        { root: unchanged.root, args: ['--all'] },
+      ]) {
+        const { status, stderr } = prose(root, args, {}, copy)
+        assert.equal(status, 2, stderr)
+        assert.match(stderr, want)
+      }
+    })
+  }
+  await t.test('0 件でも、ルールを実行できなければ止める', () => {
+    const copy = join(work, 'copy-rule')
+    cpSync(here, copy, { recursive: true, filter: path => !path.endsWith('node_modules') })
+    const lint = join(copy, 'lint.ts')
+    const source = readFileSync(lint, 'utf8')
+    const broken = source.replace('const ranges: TxtNodeRange[] = []', 'const ranges = undefined')
+    assert.notEqual(broken, source)
+    writeFileSync(lint, broken)
+    const { status, stderr } = prose(unchanged.root, [], {}, copy)
+    assert.equal(status, 2, stderr)
+    assert.match(stderr, /TypeError/)
+  })
+  await t.test('0 件の --staged では、辞書を読まない', () => {
+    const copy = join(work, 'copy-staged')
+    cpSync(here, copy, { recursive: true, filter: path => !path.endsWith('node_modules') })
+    rmSync(join(copy, 'prh.yml'))
+    const { status, stderr } = prose(unchanged.root, ['--staged'], {}, copy)
+    assert.equal(status, 0, stderr)
+  })
+  for (const args of [[], ['--all'], ['--staged']]) {
+    await t.test(`0 件で、壊れていない (${args[0] ?? '引数なし'})`, () => {
+      const { status, stdout, stderr } = prose(unchanged.root, args)
+      assert.equal(status, 0, stderr)
+      assert.equal(stdout, 'prose: 0 ファイルを検査し、指摘は 0 件です\n')
     })
   }
 })

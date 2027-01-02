@@ -138,6 +138,7 @@ mise exec -- bash tools/prose_test.sh
 - 検査するのは、今いるディレクトリのリポジトリです。取得できないときなどは、終了コード 2 で止まります。
 - GitHub Actions では、`PROSE_SHA` が tamachi-go/.github の `main` にあるコミットかを先に確認します。`main` になければ止まります。`PROSE_URL` も替えられません。
 - この確認で防げないリスクは、`SPELL_SHA` と同じです。[docs/cspell.md](./cspell.md#cspell-の版と調べ方を変えるとき) の一覧を、`tools/prose.sh` と `[tasks.prose]` に読み替えてください。
+- `PROSE_SHA` だけを上げる PR でも、CI はそのコミットの辞書・設定・ルールを読み込み、textlint が動くことを確認します。
 
 このリポジトリの変更をマージ前に試すときは、変更をコミットしてから、試すリポジトリの直下で次を実行します。
 
