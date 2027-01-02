@@ -1,0 +1,402 @@
+// Usage: node --test tools/_textlint/prose_test.mjs
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { changedRanges, lineRange, touches } from './lines.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const work = mkdtempSync(join(tmpdir(), 'prose-'));
+after(() => rmSync(work, { recursive: true, force: true }));
+
+const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
+for (const name of Object.keys(env)) {
+  if (/^GIT_(?!CONFIG_)|^PROSE_BASE$/.test(name)) delete env[name];
+}
+
+function newRepo() {
+  const root = mkdtempSync(join(work, 'repo-'));
+  const git = (...args) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.name', 'test');
+  git('config', 'user.email', 'test@example.com');
+  return {
+    root,
+    git,
+    write(path, text) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    },
+    commit() {
+      git('add', '-A');
+      git('commit', '-q', '--allow-empty', '-m', 'x');
+    },
+  };
+}
+
+function prose(cwd, args = [], extra = {}) {
+  const { status, stdout, stderr } = spawnSync('bash', [join(here, 'run.sh'), ...args], {
+    cwd,
+    env: { ...env, ...extra },
+    encoding: 'utf8',
+  });
+  const found = [...stdout.matchAll(/^(.+):([\d-]+): .*\((\S+)\)$/gm)].map(([, path, lines, rule]) => `${path}:${lines} ${rule}`);
+  return { status, found, stderr };
+}
+
+test('変わった行の範囲', async (t) => {
+  const cases = [
+    { name: '1 行の変更', patch: '@@ -5 +5 @@ x\n-a\n+b\n', want: [{ first: 5, last: 5 }] },
+    { name: '複数行の追加', patch: '@@ -4,0 +5,3 @@\n+a\n+b\n+c\n', want: [{ first: 5, last: 7 }] },
+    { name: '途中の行の削除', patch: '@@ -5,2 +4,0 @@\n-a\n-b\n', want: [{ first: 4, last: 5, joined: true }] },
+    { name: '先頭の行の削除', patch: '@@ -1 +0,0 @@\n-a\n', want: [{ first: 0, last: 1, joined: true }] },
+    { name: 'ハンクが 2 つ', patch: '@@ -1 +1 @@\n-a\n+b\n@@ -9,0 +10 @@\n+c\n', want: [{ first: 1, last: 1 }, { first: 10, last: 10 }] },
+    { name: '本文がハンク見出しに似ている', patch: '@@ -1 +1 @@\n-a\n+@@ -7 +7 @@\n', want: [{ first: 1, last: 1 }] },
+    { name: '差分なし', patch: '', want: [] },
+  ];
+  for (const { name, patch, want } of cases) await t.test(name, () => assert.deepEqual(changedRanges(patch), want));
+});
+
+test('5〜7 行目の文にかかるか', async (t) => {
+  const cases = [
+    { name: '直前の行', range: { first: 4, last: 4 }, want: false },
+    { name: '先頭の行', range: { first: 5, last: 5 }, want: true },
+    { name: '途中の行', range: { first: 6, last: 6 }, want: true },
+    { name: '末尾の行', range: { first: 7, last: 7 }, want: true },
+    { name: '直後の行', range: { first: 8, last: 8 }, want: false },
+    { name: '前から先頭まで', range: { first: 1, last: 5 }, want: true },
+    { name: '末尾から後ろまで', range: { first: 7, last: 9 }, want: true },
+    { name: '文を含む', range: { first: 1, last: 9 }, want: true },
+    { name: '直前での削除', range: { first: 4, last: 5, joined: true }, want: false },
+    { name: '先頭の次での削除', range: { first: 5, last: 6, joined: true }, want: true },
+    { name: '末尾の前での削除', range: { first: 6, last: 7, joined: true }, want: true },
+    { name: '直後での削除', range: { first: 7, last: 8, joined: true }, want: false },
+  ];
+  for (const { name, range, want } of cases) {
+    await t.test(name, () => assert.equal(touches({ first: 5, last: 7 }, [range]), want));
+  }
+  await t.test('変更なし', () => assert.equal(touches({ first: 5, last: 7 }, []), false));
+  await t.test('2 つ目の範囲', () => assert.equal(touches({ first: 5, last: 7 }, [{ first: 1, last: 1 }, { first: 7, last: 7 }]), true));
+});
+
+test('文字の範囲がかかる行', async (t) => {
+  const cases = [
+    { name: '1 行目', range: [0, 1], want: { first: 1, last: 1 } },
+    { name: '末尾の改行を含む', range: [0, 2], want: { first: 1, last: 1 } },
+    { name: '末尾の空行を含む', text: 'あ\n\n  い', range: [0, 5], want: { first: 1, last: 1 } },
+    { name: '先頭の改行を含む', range: [1, 3], want: { first: 2, last: 2 } },
+    { name: '2 行にわたる', range: [0, 3], want: { first: 1, last: 2 } },
+    { name: '最後の行', range: [4, 6], want: { first: 3, last: 3 } },
+  ];
+  for (const { name, text = 'あ\nい\nう\n', range, want } of cases) {
+    await t.test(name, () => assert.deepEqual(lineRange(text, range), want));
+  }
+});
+
+const a = (length) => 'あ'.repeat(length);
+const over = `${a(101)}\n`;
+const length = 'sentence-length';
+const redundant = 'ja-no-redundant-expression';
+
+// want は「行 ルール」の一覧
+const textCases = [
+  { text: a(99), want: [] },
+  { text: a(100), want: [] },
+  { text: a(101), want: [`1 ${length}`] },
+  { text: `${a(99)}。`, want: [] },
+  { text: `${a(100)}。`, want: [`1 ${length}`] },
+  { text: `${a(60)}。${a(60)}。`, want: [] },
+  { text: `${a(60)}<br>\n${a(60)}`, want: [] },
+  { text: `${a(60)}<br>${a(60)}`, want: [] },
+  { text: `${a(60)}<br/>\n${a(60)}<BR />\n${a(60)}`, want: [] },
+  { text: `${a(60)}  \n${a(60)}`, want: [] },
+  { text: `${a(60)}\\\n${a(60)}`, want: [] },
+  { text: `- ${a(60)}<br>\n  ${a(60)}`, want: [] },
+  { text: `短い<br>\n${a(101)}<br>\n短い`, want: [`2 ${length}`] },
+  { text: `${a(60)}\n${a(60)}`, want: [`1-2 ${length}`] },
+  { text: `${a(60)}[${a(30)}](https://example.com/${'x'.repeat(100)})`, want: [] },
+  { text: `${a(90)}[${a(11)}](https://example.com)`, want: [`1 ${length}`] },
+  { text: `${a(60)} https://example.com/${'x'.repeat(100)} ${a(30)}`, want: [] },
+  { text: `${a(60)} https://example.com/${a(60)}`, want: [`1 ${length}`] },
+  { text: 'word '.repeat(40), want: [] },
+  { text: `| 表 |\n| --- |\n| ${a(101)} |`, want: [] },
+  { text: `> ${a(101)}`, want: [] },
+  { text: '`'.concat('x'.repeat(100), '`だ'), want: [`1 ${length}`] },
+  { text: '設定を変更することができる。', want: [`1 ${redundant}`] },
+  { text: '\ufeffテストを流す。', want: ['1 prh'] },
+  { text: '`v1` は新しい版\n\n次の段落', want: ['1 prh'] },
+  // 実行する
+  ...[
+    'テストを流す', '手元でコマンドを流して確認する', '`make test` を流す', '`make test`を手元で流した', 'CI も流さない', '検査だけを流す', 'lint を流せば',
+  ].map((text) => ({ text, want: ['1 prh'] })),
+  ...[
+    'お湯を流す', '**お湯** を流す', '[冷却水](x.md) を流す', '電流を流す', 'テストの流れ', 'テストが流れる', 'テストでお湯を流す', 'テストをしながら、お湯を流す',
+    '`spans` を OpenTelemetry に流す', 'クエリの結果を流し込む', 'スクリプトを流し込む', '`テストを流す` と書かない',
+  ].map((text) => ({ text, want: [] })),
+  // バージョン
+  ...['新しい版を使う', 'Go の版', 'この版では動かない', '変更後（版は同じ）'].map((text) => ({ text, want: ['1 prh'] })),
+  ...[
+    '本を出版する', 'この版権は作者にある', '日本語版を読む', 'Windows 版を使う', '第2版', '第 2 版', '安定版', 'この版画', '本の版を重ねる', '**英語**版',
+  ].map((text) => ({ text, want: [] })),
+  // 確認・検証
+  ...['この確かめをしない', '確かめが外れる', '確かめの限界', '確かめにだけ使う', '確かめでは防げない', '確かめは済んだ'].map((text) => ({ text, want: ['1 prh'] })),
+  ...[
+    '値を確かめる', '値を確かめた', '確かめて直す', '値を確かめ、次に進む', '確かめ方', '確かめながら', '確かめに行く', '確かめはじめる', '確かめがたい', '確かめはしない', '確かめられない', '内容をお確かめのうえ',
+  ].map((text) => ({ text, want: [] })),
+  // 検出する
+  ...['検査が誤字を拾う', 'テストで拾えない', 'lint が拾った誤り', 'cSpell は拾わない'].map((text) => ({ text, want: ['1 prh'] })),
+  ...['ゴミを拾う', 'テストではマイクが拾う', 'テストでノイズを拾う', '環境変数を拾わない', '検査が終わる。石を拾う'].map((text) => ({ text, want: [] })),
+  // 既知のリスク
+  { text: '前からある危険', want: ['1 prh'] },
+  { text: '前からある機能の危険', want: [] },
+];
+
+test('文章ごとの指摘', async (t) => {
+  const repo = newRepo();
+  textCases.forEach(({ text }, i) => repo.write(`${i}.md`, text));
+  repo.git('add', '-A');
+  const { status, found, stderr } = prose(repo.root, ['--all']);
+  assert.equal(status, 1, stderr);
+  for (const [i, { text, want }] of textCases.entries()) {
+    const name = text.length > 40 ? `${text.slice(0, 20)}…${text.slice(-20)}` : text;
+    await t.test(JSON.stringify(name), () => {
+      const got = found.filter((line) => line.startsWith(`${i}.md:`)).map((line) => line.slice(`${i}.md:`.length));
+      assert.deepEqual(got, want);
+    });
+  }
+  // prh は読めない正規表現を文字列として扱うので、どの語も少なくとも 1 つは指摘される例を持つようにする
+  await t.test('辞書のどの語にも指摘する例がある', () => {
+    const expected = [...readFileSync(join(here, 'prh.yml'), 'utf8').matchAll(/expected: (.+)/g)].map(([, word]) => word);
+    const { stdout } = spawnSync('bash', [join(here, 'run.sh'), '--all'], { cwd: repo.root, env, encoding: 'utf8' });
+    assert.deepEqual(expected.filter((word) => !stdout.includes(`=> ${word} `)), []);
+  });
+});
+
+// main に base をコミットし、ブランチで change をしたあとの検査
+const modeCases = [
+  {
+    name: '変えていない行の違反は出さない',
+    base: { 'a.md': `${over}\n短い\n\n${over}` },
+    change: (r) => r.write('a.md', `${over}\n変えた\n\n${over}`),
+    want: [],
+  },
+  {
+    name: '変えた行の違反だけを出す',
+    base: { 'a.md': `${over}\n短い\n\n${over}` },
+    change: (r) => r.write('a.md', `${over}\n${over}\n${over}`),
+    want: [`a.md:3 ${length}`],
+  },
+  {
+    name: '複数行の文の途中だけを変える',
+    base: { 'a.md': `${a(50)}\n${a(50)}\n${a(50)}\n\n短い\n` },
+    change: (r) => r.write('a.md', `${a(50)}\n${a(49)}い\n${a(50)}\n\n短い\n`),
+    want: [`a.md:1-3 ${length}`],
+  },
+  {
+    name: '行の削除で文がつながる',
+    base: { 'a.md': `${a(60)}\n\n${a(60)}\n` },
+    change: (r) => r.write('a.md', `${a(60)}\n${a(60)}\n`),
+    want: [`a.md:1-2 ${length}`],
+  },
+  { name: '新規のファイル', change: (r) => r.write('docs/新しい #1.md', over), want: [`docs/新しい #1.md:1 ${length}`] },
+  { name: '名前が記号で始まる', change: (r) => r.write(':(top)a.md', over), want: [`:(top)a.md:1 ${length}`] },
+  { name: '拡張子が大文字', change: (r) => r.write('A.MD', over), want: [`A.MD:1 ${length}`] },
+  {
+    name: '改名だけ',
+    base: { 'a.md': over },
+    change: (r) => renameSync(join(r.root, 'a.md'), join(r.root, 'b c.md')),
+    want: [],
+  },
+  {
+    name: '改名して 1 行足す',
+    base: { 'a.md': `${over}\n`.repeat(5) },
+    change(r) {
+      rmSync(join(r.root, 'a.md'));
+      r.write('b c.md', `${`${over}\n`.repeat(5)}テストを流す\n`);
+    },
+    want: ['b c.md:11 prh'],
+  },
+  { name: '削除', base: { 'a.md': over }, change: (r) => rmSync(join(r.root, 'a.md')), want: [] },
+  { name: 'Markdown ではない', change: (r) => r.write('a.txt', over), want: [] },
+  { name: 'シンボリックリンク', base: { 'a.md': over }, change: (r) => symlinkSync('a.md', join(r.root, 'b.md')), want: [] },
+  { name: 'NUL を含む', base: { 'a.md': '\0\n' }, change: (r) => r.write('a.md', `\0\n\n${over}`), want: [`a.md:3 ${length}`] },
+  {
+    name: '利用者の diff の設定に左右されない',
+    config: { 'diff.external': 'false', 'diff.context': '9', 'diff.interHunkContext': '9', 'color.ui': 'always', 'diff.noprefix': 'true' },
+    base: { 'a.md': `短い\n\n${over}\n短い\n` },
+    change: (r) => r.write('a.md', `変えた\n\n${over}\nテストを流す\n`),
+    want: ['a.md:5 prh'],
+  },
+];
+
+for (const { title, args, finish, cases } of [
+  { title: '引数なし、コミット後', args: [], finish: (r) => r.commit(), cases: modeCases },
+  // git add していない改名は、削除と新規に見える
+  { title: '引数なし、git add の前', args: [], finish: () => {}, cases: modeCases.filter(({ name }) => !name.startsWith('改名')) },
+  { title: '--staged', args: ['--staged'], finish: (r) => r.git('add', '-A'), cases: modeCases },
+]) {
+  test(`変更した行 (${title})`, async (t) => {
+    for (const { name, base = {}, config = {}, change, want } of cases) {
+      await t.test(name, () => {
+        const repo = newRepo();
+        for (const [path, text] of Object.entries(base)) repo.write(path, text);
+        repo.commit();
+        repo.git('switch', '-q', '-c', 'work');
+        for (const [key, value] of Object.entries(config)) repo.git('config', key, value);
+        change(repo);
+        finish(repo);
+        const { status, found, stderr } = prose(repo.root, args);
+        assert.deepEqual(found, want, stderr);
+        assert.equal(status, want.length > 0 ? 1 : 0, stderr);
+      });
+    }
+  });
+}
+
+test('検査する内容とコミットの選び方', async (t) => {
+  await t.test('--staged は作業ツリーではなくステージした内容を見る', () => {
+    const repo = newRepo();
+    repo.write('a.md', over);
+    repo.write('b.md', '短い\n');
+    repo.git('add', '-A');
+    repo.write('a.md', '短い\n');
+    repo.write('b.md', over);
+    assert.deepEqual(prose(repo.root, ['--staged']).found, [`a.md:1 ${length}`]);
+  });
+  await t.test('main が進んでも、main 側の変更は見ない', () => {
+    const repo = newRepo();
+    repo.commit();
+    repo.git('branch', 'work');
+    repo.write('a.md', over);
+    repo.commit();
+    repo.git('switch', '-q', 'work');
+    repo.write('b.md', over);
+    repo.commit();
+    assert.deepEqual(prose(repo.root).found, [`b.md:1 ${length}`]);
+  });
+  await t.test('PROSE_BASE で比べる先を変える', () => {
+    const repo = newRepo();
+    repo.commit();
+    repo.git('switch', '-q', '-c', 'first');
+    repo.write('a.md', over);
+    repo.commit();
+    repo.git('switch', '-q', '-c', 'second');
+    repo.write('b.md', over);
+    repo.commit();
+    assert.deepEqual(prose(repo.root, [], { PROSE_BASE: 'first' }).found, [`b.md:1 ${length}`]);
+  });
+  await t.test('サブディレクトリからでもリポジトリ全体を見る', () => {
+    const repo = newRepo();
+    repo.write('a.md', over);
+    repo.write('sub/b.md', over);
+    repo.git('add', '-A');
+    assert.equal(prose(join(repo.root, 'sub'), ['--all']).found.length, 2);
+  });
+  for (const args of [['-a'], ['--', 'a.md']]) {
+    await t.test(`フックの中で、git commit ${args[0]} がコミットする内容を見る`, () => {
+      const repo = newRepo();
+      repo.write('a.md', '短い\n');
+      repo.commit();
+      repo.write('.git/hooks/pre-commit', `#!/bin/sh\nexec bash '${join(here, 'run.sh')}' --staged\n`);
+      execFileSync('chmod', ['+x', join(repo.root, '.git/hooks/pre-commit')]);
+      repo.write('a.md', over);
+      assert.throws(() => repo.git('commit', '-q', '-m', 'x', ...args), /sentence-length/);
+    });
+  }
+});
+
+// 0 件として通さず、終了コード 2 と理由で止める
+const errorCases = [
+  {
+    name: '比べるコミットがない',
+    setup(r) {
+      r.commit();
+      r.git('branch', '-m', 'work');
+    },
+    want: /origin\/main・main\) がありません/,
+  },
+  { name: 'PROSE_BASE のコミットがない', setup: (r) => r.commit(), env: { PROSE_BASE: '0'.repeat(40) }, want: /がありません/ },
+  {
+    name: 'merge-base がない',
+    setup(r) {
+      r.commit();
+      r.git('switch', '-q', '--orphan', 'work');
+      r.write('a.md', '短い\n');
+      r.commit();
+    },
+    want: /merge-base がありません/,
+  },
+  {
+    name: '浅い clone',
+    setup(r) {
+      r.commit();
+      r.git('switch', '-q', '-c', 'work');
+      r.write('a.md', over);
+      r.commit();
+      r.git('clone', '-q', '--depth', '1', '--no-single-branch', `file://${r.root}`, 'shallow');
+      return join(r.root, 'shallow');
+    },
+    want: /merge-base がありません/,
+  },
+  {
+    name: 'マージの衝突が残っている',
+    setup(r) {
+      r.write('a.md', '元\n');
+      r.commit();
+      r.git('switch', '-q', '-c', 'work');
+      r.write('a.md', 'こちら\n');
+      r.commit();
+      r.git('switch', '-q', 'main');
+      r.write('a.md', 'あちら\n');
+      r.commit();
+      r.git('switch', '-q', 'work');
+      assert.throws(() => r.git('merge', 'main'));
+    },
+    args: ['--staged'],
+    want: /衝突が残っている/,
+  },
+  { name: '知らない引数', setup: (r) => r.commit(), args: ['--al'], want: /--staged か --all/ },
+  { name: '引数が 2 つ', setup: (r) => r.commit(), args: ['--staged', '--all'], want: /--staged か --all/ },
+  {
+    name: 'textlint が壊れている',
+    setup(r) {
+      r.write('a.md', over);
+      r.git('add', '-A');
+      const key = execFileSync('bash', ['-c', 'cat "$0/package.json" "$0/package-lock.json" | git hash-object --stdin', here], { encoding: 'utf8' });
+      mkdirSync(join(r.root, 'cache/deps', key.trim(), 'node_modules/textlint'), { recursive: true });
+      this.env = { PROSE_CACHE_DIR: join(r.root, 'cache') };
+    },
+    args: ['--all'],
+    want: /Cannot find module 'textlint'/,
+  },
+];
+
+test('検査できないときは止める', async (t) => {
+  for (const c of errorCases) {
+    await t.test(c.name, () => {
+      const repo = newRepo();
+      const cwd = c.setup(repo) ?? repo.root;
+      const { status, stderr } = prose(cwd, c.args, c.env);
+      assert.equal(status, 2, stderr);
+      assert.match(stderr, c.want);
+    });
+  }
+  await t.test('設定のルールを読み込めない', () => {
+    const repo = newRepo();
+    repo.write('a.md', over);
+    repo.git('add', '-A');
+    const copy = join(work, 'tools/_textlint');
+    mkdirSync(copy, { recursive: true });
+    for (const name of ['run.sh', 'prose.mjs', 'lint.mjs', 'lines.mjs', 'prh.yml', 'package.json', 'package-lock.json']) {
+      copyFileSync(join(here, name), join(copy, name));
+    }
+    writeFileSync(join(copy, '.textlintrc.json'), '{ "rules": { "no-such-rule": true } }');
+    const { status, stderr } = spawnSync('bash', [join(copy, 'run.sh'), '--all'], { cwd: repo.root, env, encoding: 'utf8' });
+    assert.equal(status, 2, stderr);
+    assert.match(stderr, /textlint-rule-no-such-rule/);
+  });
+});
