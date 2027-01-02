@@ -1261,7 +1261,12 @@ test('検査できないときは止める', async t => {
 })
 
 test('設定・辞書・スクリプトが壊れているときは止める', async t => {
-  const cases: { name: string; file: string; text: string | undefined; want: RegExp }[] = [
+  const cases: {
+    name: string
+    file: string
+    text: string | ((source: string) => string) | undefined
+    want: RegExp
+  }[] = [
     {
       name: '設定のルールを読み込めない',
       file: '.textlintrc.json',
@@ -1307,6 +1312,13 @@ test('設定・辞書・スクリプトが壊れているときは止める', as
       text: 'enum A {}\n',
       want: /lint\.ts/,
     },
+    {
+      name: 'ルールの処理が例外を投げる',
+      file: 'lint.ts',
+      text: source =>
+        source.replace('const collect = (node: TextBlock) => {', "$&\nthrow new Error('boom')"),
+      want: /boom/,
+    },
   ]
   const repo = newRepo()
   repo.write('a.md', '短い\n')
@@ -1318,8 +1330,14 @@ test('設定・辞書・スクリプトが壊れているときは止める', as
     await t.test(name, () => {
       const copy = join(work, `copy-${i}`)
       cpSync(here, copy, { recursive: true, filter: path => !path.endsWith('node_modules') })
-      if (text === undefined) rmSync(join(copy, file))
-      else writeFileSync(join(copy, file), text)
+      const path = join(copy, file)
+      if (text === undefined) rmSync(path)
+      else {
+        const source = readFileSync(path, 'utf8')
+        const broken = typeof text === 'string' ? text : text(source)
+        assert.notEqual(broken, source)
+        writeFileSync(path, broken)
+      }
       for (const { root, args } of [
         { root: repo.root, args: ['--all'] },
         { root: unchanged.root, args: [] },
@@ -1331,18 +1349,6 @@ test('設定・辞書・スクリプトが壊れているときは止める', as
       }
     })
   }
-  await t.test('0 件でも、ルールを実行できなければ止める', () => {
-    const copy = join(work, 'copy-rule')
-    cpSync(here, copy, { recursive: true, filter: path => !path.endsWith('node_modules') })
-    const lint = join(copy, 'lint.ts')
-    const source = readFileSync(lint, 'utf8')
-    const broken = source.replace('const ranges: TxtNodeRange[] = []', 'const ranges = undefined')
-    assert.notEqual(broken, source)
-    writeFileSync(lint, broken)
-    const { status, stderr } = prose(unchanged.root, [], {}, copy)
-    assert.equal(status, 2, stderr)
-    assert.match(stderr, /TypeError/)
-  })
   await t.test('0 件の --staged では、辞書を読まない', () => {
     const copy = join(work, 'copy-staged')
     cpSync(here, copy, { recursive: true, filter: path => !path.endsWith('node_modules') })
