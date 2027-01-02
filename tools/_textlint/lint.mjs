@@ -39,8 +39,8 @@ function perLine(rule) {
   };
 }
 
-// prh には文字列の前に何があるかが渡らないので、先頭に印を付けて辞書で見分けられるようにする。印の意味は prh.yml に書いてある
-function markStart(rule) {
+// prh には文字列の前後に何があるかが渡らないので、先頭と末尾に印を付けて辞書で見分けられるようにする。印の意味は prh.yml に書いてある
+function markAround(rule) {
   return (context, options) => {
     const { Code, Paragraph, Header, TableCell } = context.Syntax;
     const mark = (node, step) => {
@@ -51,7 +51,7 @@ function markStart(rule) {
       return [Paragraph, Header, TableCell].includes(parent.type) ? '。' : mark(parent, step);
     };
     const marked = Object.create(context, {
-      getSource: { value: (node) => mark(node, -1) + context.getSource(node) },
+      getSource: { value: (node) => mark(node, -1) + context.getSource(node) + mark(node, 1) },
       report: {
         value: (node, { message, index }) =>
           context.report(node, new context.RuleError(message, { index: index - mark(node, -1).length })),
@@ -105,7 +105,7 @@ function alignPositions(rule) {
   };
 }
 
-const wrappers = { 'sentence-length': perLine, 'ja-no-redundant-expression': alignPositions, prh: markStart };
+const wrappers = { 'sentence-length': perLine, 'ja-no-redundant-expression': alignPositions, prh: markAround };
 
 // 何も指摘せず、文の範囲を ranges に集めるルール
 function collectSentences(splitAST, ranges) {
