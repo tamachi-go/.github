@@ -75,6 +75,7 @@ check '元を指す symlink' 1 "$(lines symlink $differ $same)" symlink
 check 'ディレクトリ' 1 "$(lines directory $differ $same)" directory
 check 'コミットしていない変更は見ない' 0 "$(lines uncommitted $same $same)" uncommitted
 check '複数のリポジトリ' 1 "$(lines old-both $differ $differ && lines same $same $same)" old-both same
+GIT_DIR="$work/same/.git" check '別のリポジトリを指す GIT_DIR を受け継ぐ' 1 "$(lines old-spell $differ $same)" old-spell
 
 message='各リポジトリのスクリプトのうち 2 個が、このリポジトリのものと違うか、ありません。このリポジトリのものを、変えずに写してください'
 check '--warn: 同じ' 0 "$(lines same $same $same)" --warn same

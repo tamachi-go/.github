@@ -8,6 +8,9 @@
 
 set -eu -o pipefail
 
+# 受け継いだ GIT_DIR などがあると、渡したリポジトリではなく別のリポジトリを見るため外す (linked worktree のフックの中では GIT_DIR が渡される)
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR
+
 warn=
 if [ "${1:-}" = --warn ]; then
 	warn=true
