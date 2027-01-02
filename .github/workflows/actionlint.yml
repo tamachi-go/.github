@@ -9,12 +9,14 @@ on:
       - '.github/actionlint.y*ml'
       - 'workflow-templates/**'
       - 'mise.toml'
+      - 'mise.lock'
   pull_request:
     paths:
       - '.github/workflows/**'
       - '.github/actionlint.y*ml'
       - 'workflow-templates/**'
       - 'mise.toml'
+      - 'mise.lock'
 
 permissions:
   contents: read

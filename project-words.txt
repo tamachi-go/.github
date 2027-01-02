@@ -28,5 +28,6 @@ oxlint
 oxfmt
 oxlintrc
 oxfmtrc
+NOSYSTEM
 unmatch
 norc

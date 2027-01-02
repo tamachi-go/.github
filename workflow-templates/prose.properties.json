@@ -1,0 +1,5 @@
+{
+  "name": "Prose",
+  "description": "PR で変更した行の日本語の Markdown を、mise run prose で検査します。textlint のバージョンと辞書は、tamachi-go/.github の tools/_textlint で固定しています。tools/prose.sh と mise.toml が必要です。",
+  "categories": ["Continuous integration"]
+}

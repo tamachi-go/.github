@@ -236,6 +236,8 @@ async function main([modulesDir, ...args]: string[]): Promise<number> {
       console.log(escapeControls(`${file.path}:${lines}: ${finding.message} (${finding.ruleId})`))
     }
   }
+  // Markdown を変えずに PROSE_SHA だけを上げる PR でも、壊れた辞書やルールで成功させない。--staged では、コミットを遅くしないよう省く
+  if (!lint && mode !== '--staged') await createProseLinter(modulesDir)('検査できるかを確認する。')
   console.log(`prose: ${files.length} ファイルを検査し、指摘は ${count} 件です`)
   if (count > 0)
     console.log(
