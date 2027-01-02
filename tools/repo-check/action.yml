@@ -1,0 +1,8 @@
+name: Repo check
+description: Check for JavaScript files, missing linters and formatters, and non-ASCII names in GitHub Actions
+runs:
+  using: composite
+  steps:
+    # Node.js は呼ぶ側が mise.toml などで入れたものを使う
+    - run: node "$GITHUB_ACTION_PATH/check.ts"
+      shell: bash

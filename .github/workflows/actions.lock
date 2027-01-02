@@ -23,6 +23,9 @@ workflows:
     '.github/workflows/prose.yml':
         - 'actions/checkout@v7.0.1'
         - 'jdx/mise-action@v5.7.0'
+    '.github/workflows/repo-check.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'jdx/mise-action@v5.7.0'
     '.github/workflows/shell.yml':
         - 'actions/checkout@v7.0.1'
         - 'jdx/mise-action@v5.7.0'

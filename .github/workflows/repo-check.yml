@@ -1,0 +1,42 @@
+name: Repo check
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check this repository
+    runs-on: ubuntu-latest
+    # ツールの取得などが止まったときに既定の 360 分まで待たせない
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.7.0
+        with:
+          version: 2026.12.14
+      # PR の変更をその PR で試すよう、checkout したものを呼ぶ
+      - uses: ./tools/repo-check
+  test:
+    name: Test the repo checker
+    runs-on: ubuntu-latest
+    # check と同じ理由
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.7.0
+        with:
+          version: 2026.12.14
+      - run: mise run ts:lint
+      - run: mise run ts:fmt:check
+      - run: mise run ts:typecheck
+      - run: node --test tools/repo-check/check_test.ts

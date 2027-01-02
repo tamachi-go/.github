@@ -26,7 +26,7 @@ run = "bash tools/_cspell/run.sh"
 description = "Markdown の日本語を textlint で検査する (引数なしで main から変更した行、--staged でステージした行、--all で全体)"
 run = "bash tools/_textlint/run.sh"
 
-# tools/_textlint の TypeScript の lint・整形・型検査に使う依存を入れる。lock などが変わったときだけ入れ直す
+# tools/_textlint と tools/repo-check の TypeScript の lint・整形・型検査に使う依存を入れる。設定も tools/_textlint のものを両方に使う。lock などが変わったときだけ入れ直す
 # mise run prose はこの node_modules を使わない (tools/_textlint/run.sh)
 [tasks."ts:deps"]
 hide = true
@@ -49,25 +49,25 @@ sources = ["package.json", "package-lock.json"]
 outputs = ["node_modules/.package-lock.json", "node_modules/.bin/oxlint", "node_modules/.bin/oxfmt", "node_modules/.bin/tsc"]
 
 [tasks."ts:lint"]
-description = "tools/_textlint の TypeScript を oxlint で検査する"
-dir = "tools/_textlint"
+description = "tools の TypeScript を oxlint で検査する"
+dir = "tools"
 depends = ["ts:deps"]
-run = "node_modules/.bin/oxlint --max-warnings 0"
+run = "_textlint/node_modules/.bin/oxlint --config _textlint/.oxlintrc.json --max-warnings 0"
 
 [tasks."ts:fmt"]
-description = "tools/_textlint の TypeScript を oxfmt で整形する"
-dir = "tools/_textlint"
+description = "tools の TypeScript を oxfmt で整形する"
+dir = "tools"
 depends = ["ts:deps"]
-run = "node_modules/.bin/oxfmt '**/*.ts'"
+run = "_textlint/node_modules/.bin/oxfmt --config _textlint/.oxfmtrc.json '**/*.ts'"
 
 [tasks."ts:fmt:check"]
-description = "tools/_textlint の TypeScript が oxfmt で整形されているかを検査する"
-dir = "tools/_textlint"
+description = "tools の TypeScript が oxfmt で整形されているかを検査する"
+dir = "tools"
 depends = ["ts:deps"]
-run = "node_modules/.bin/oxfmt --check '**/*.ts'"
+run = "_textlint/node_modules/.bin/oxfmt --config _textlint/.oxfmtrc.json --check '**/*.ts'"
 
 [tasks."ts:typecheck"]
-description = "tools/_textlint の TypeScript を型検査する"
+description = "tools の TypeScript を型検査する"
 dir = "tools/_textlint"
 depends = ["ts:deps"]
 run = "node_modules/.bin/tsc"
@@ -96,6 +96,11 @@ run = """
 git ls-files --error-unmatch '*.sh' >/dev/null
 git ls-files -z '*.sh' | xargs -0 shfmt --apply-ignore -d
 """
+
+# 各リポジトリは CI から tools/repo-check を action として呼ぶ (docs/repo-check.md)
+[tasks.repo-check]
+description = "JavaScript の混入、lint・formatter の入れ忘れ、GitHub Actions の英語でない名前を検査する"
+run = "node tools/repo-check/check.ts"
 
 [tasks.actionlint]
 description = "ワークフローとワークフローテンプレートを actionlint で検査する"

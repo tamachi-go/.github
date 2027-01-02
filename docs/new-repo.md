@@ -9,12 +9,17 @@
 - [ ] public の場合は `main` をルールセットで守る。Settings → Rules → Rulesets → New branch ruleset で、Enforcement status を Active、Target branches に Include default branch を追加し、Bypass list は空のままにして (管理者も `main` に直接 push できないようにするため)、次を ON にします。Free プランなので private リポジトリではルールセットもブランチ保護も使えません (lefthook と CI で守り、CI が通ってからマージします)。
   - Restrict deletions と Block force pushes
   - Require a pull request before merging (Required approvals は 0、Allowed merge methods は Squash だけ)
-  - Require status checks to pass に各リポジトリの CI のジョブを追加し (例: slide は `cspell` と `build`、.github は `cspell` と `cspell-consumers`、kandogo は `ci-ok` と `cspell`)、Require branches to be up to date before merging を ON にします。必須チェックの候補はワークフローが一度実行されるまで出ないので、下の cSpell を追加して CI を回してから設定します。
+  - Require status checks to pass に各リポジトリの CI のジョブを追加します。Require branches to be up to date before merging も ON にします。必須チェックの候補はワークフローが一度実行されるまで出ないので、下の cSpell と textlint を追加して CI を回してから設定します。`prose` を必須にするのは、textlint を入れたリポジトリだけです。今の必須チェックは次のとおりです。
+    - 共通: `cspell` と、textlint を入れたリポジトリの `prose`
+    - kandogo・tinygo-packages-driver: 共通のものと `ci-ok`
+    - slide: 共通のものと `build`
+    - .github: 共通のものと `cspell-consumers`・`Test the prose checker`・`Test the prose comparison and check consumer lists`・`Test the copied script checker`・`Test the relevant change detection`・`Check this repository`・`Test the repo checker`
 - [ ] Code security
   - public: org の構成「tamachi-go default」が新規 public リポジトリに自動で適用されます (Dependabot alerts・secret scanning・push protection・Private vulnerability reporting)。
   - private: GitHub Advanced Security ベースの org 構成を使えないため、Settings → Code security で Dependabot alerts を手動で ON にします。Dependabot security updates は OFF のままにします (修正 PR は Renovate が出すため)。
 - [ ] [cSpell のワークフローテンプレート](./cspell.md#cspell-のワークフローテンプレート) から `.github/workflows/cspell.yml` を追加し、`tools/spell.sh`・`mise.toml`・`lefthook.yml`・`cspell.config.yaml`・`project-words.txt` を置く。public の場合は、tamachi-go/.github の [cspell-consumers.yml](../.github/workflows/cspell-consumers.yml) と、同じ一覧を持つほかのワークフローにも足す。一部のワークフローにだけ足すと、tamachi-go/.github の CI が落ちます。どれにも足さなければ検出できません。`gh actions-lock` (初回のみ `gh extension install github/gh-actions-lock`) で `.github/workflows/actions.lock` を生成してコミット (lock は実行時に強制されるので、無いとワークフローが失敗します)。
 - [ ] 日本語の Markdown を置く場合は、[textlint の検査](./textlint.md#ほかのリポジトリで使う) を入れる。`.github/workflows/prose.yml` と `tools/prose.sh` を置き、`mise.toml` と `lefthook.yml` に足します。
+- [ ] [リポジトリの検査](./repo-check.md#各リポジトリへの入れ方) を入れる。JavaScript の混入と、lint・formatter の入れ忘れを CI で検出します。
 - [ ] `.github/dependabot.yml` で GitHub Actions だけを更新対象にする。
 
   ```yaml
