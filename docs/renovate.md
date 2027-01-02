@@ -8,7 +8,7 @@
 }
 ```
 
-GitHub Actions (`uses:` と `.github/workflows/actions.lock`) の更新は各リポジトリの Dependabot が担当し、それ以外を Renovate が担当します。例外として、`jdx/mise-action` の `with: version` (mise 本体の版) は Dependabot が上げないので、このプリセットで Renovate に上げさせています (`.github/workflows/` と `workflow-templates/` の両方)。このリポジトリ自体も `renovate.json` でこのプリセットを読み込み、`mise.toml` のツール、`tools/_cspell` の cSpell (`package.json` と `package-lock.json`)、mise-action の `with: version` を Renovate で更新しています。各リポジトリの `mise.toml` の `SPELL_SHA` (cSpell を取ってくるこのリポジトリのコミット) も、このプリセットが上げて自動でマージします ([cSpell のワークフローテンプレート](./cspell.md#cspell-のワークフローテンプレート) を参照)。
+GitHub Actions (`uses:` と `.github/workflows/actions.lock`) の更新は各リポジトリの Dependabot が担当し、それ以外を Renovate が担当します。例外として、`jdx/mise-action` の `with: version` (mise 本体の版) は Dependabot が上げないので、このプリセットで Renovate に上げさせています (`.github/workflows/` と `workflow-templates/` の両方)。このリポジトリ自体も `renovate.json` でこのプリセットを読み込み、`mise.toml` のツール、`tools/_cspell` の cSpell (`package.json` と `package-lock.json`)、mise-action の `with: version` を Renovate で更新しています。各リポジトリの `mise.toml` の `SPELL_SHA` と `PROSE_SHA` も、このプリセットが上げて自動でマージします。`SPELL_SHA` は、cSpell を取ってくるこのリポジトリのコミットです ([cSpell のワークフローテンプレート](./cspell.md#cspell-のワークフローテンプレート) を参照)。
 
 `tools/_textlint` の textlint・ルールも、同じ設定で Renovate が更新します。`devDependencies` にある TypeScript・oxlint・oxfmt なども同じ扱いです ([docs/textlint.md](./textlint.md#バージョンを変えるとき))。
 
