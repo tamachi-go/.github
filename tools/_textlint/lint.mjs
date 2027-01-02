@@ -61,51 +61,7 @@ function markAround(rule) {
   };
 }
 
-// 文字列の value から字下げ・引用の記号・エスケープなどが落ちた箇所で区切り、どの部分も value と原文の位置が 1 対 1 になるようにする
-function alignToSource(node) {
-  if (node.children) return { ...node, parent: node.parent, children: node.children.flatMap(alignToSource) };
-  const { raw, value } = node;
-  if (node.type !== 'Str' || raw === value) return [node];
-  const parts = [];
-  let from = 0;
-  for (let to = 0; to < value.length; ) {
-    const entity = /^&#?\w+;/.exec(raw.slice(from))?.[0];
-    const decoded = entity !== undefined && !value.startsWith(entity, to);
-    if (!decoded && from < raw.length && raw[from] !== value[to]) {
-      from++;
-      continue;
-    }
-    const char = decoded ? String.fromCodePoint(value.codePointAt(to)) : value[to];
-    const length = decoded ? entity.length : 1;
-    const last = parts.at(-1);
-    if (last && last.to === from && !decoded) {
-      last.value += char;
-      last.to += length;
-    } else {
-      parts.push({ value: char, from, to: from + length });
-    }
-    from += length;
-    to += char.length;
-  }
-  return parts.map((part) => ({
-    ...node,
-    parent: node.parent,
-    value: part.value,
-    raw: raw.slice(part.from, part.to),
-    range: [node.range[0] + part.from, node.range[0] + part.to],
-  }));
-}
-
-// ja-no-redundant-expression は value をつなげた文字列で探し、見つけた位置を原文に直すときに落ちた文字を数えないので、行がずれる
-function alignPositions(rule) {
-  return (context, options) => {
-    const handlers = rule.linter(context, options);
-    const { Paragraph } = context.Syntax;
-    return { ...handlers, [Paragraph]: (node) => handlers[Paragraph](alignToSource(node)) };
-  };
-}
-
-const wrappers = { 'sentence-length': perLine, 'ja-no-redundant-expression': alignPositions, prh: markAround };
+const wrappers = { 'sentence-length': perLine, prh: markAround };
 
 // 何も指摘せず、文の範囲を ranges に集めるルール
 function collectSentences(splitAST, ranges) {

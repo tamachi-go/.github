@@ -5,7 +5,6 @@
       "skipUrlStringLink": false,
       "skipPatterns": ["/https?:\\/\\/[!-~]+/g"]
     },
-    "ja-no-redundant-expression": true,
     "prh": {
       "rulePaths": ["prh.yml"]
     }

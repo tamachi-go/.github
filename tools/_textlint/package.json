@@ -4,7 +4,6 @@
   "description": "tamachi-go の mise run prose が使う textlint とルールを package-lock.json で間接依存まで固定する",
   "devDependencies": {
     "textlint": "16.2.1",
-    "textlint-rule-ja-no-redundant-expression": "4.0.2",
     "textlint-rule-prh": "6.1.1",
     "textlint-rule-sentence-length": "5.2.1"
   }
