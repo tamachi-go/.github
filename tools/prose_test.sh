@@ -13,11 +13,15 @@ count=0
 failed=0
 
 # CI やフックの中で実行しても、外の環境と利用者の設定に左右されないようにする
-while IFS= read -r name; do
+# mise の shim の node は HOME と cwd で変わるので、先に実体を PATH に入れる。npm がダウンロードしたものは使い回す
+PATH=$(cd -- "$here" && node -p 'require("node:path").dirname(process.execPath)'):$PATH
+export npm_config_cache=${npm_config_cache:-$HOME/.npm}
+for name in ${!GIT_@} ${!PROSE_@}; do
 	unset "$name"
-done < <(git rev-parse --local-env-vars)
-unset GITHUB_ACTIONS GITHUB_REPOSITORY GH_TOKEN GITHUB_TOKEN PROSE_BASE PROSE_SHA PROSE_URL
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$work/gitconfig
+done
+unset GITHUB_ACTIONS GITHUB_REPOSITORY GH_TOKEN GITHUB_TOKEN COMPARE STUB_STATUS
+export HOME=$work/home XDG_CONFIG_HOME=$work/home/.config GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$work/gitconfig
+mkdir -p "$XDG_CONFIG_HOME"
 git config --global user.name test
 git config --global user.email test@example.com
 git config --global init.defaultBranch main
@@ -36,6 +40,7 @@ git -C "$upstream" commit -qm 'run.sh がない tools/_textlint'
 without_run=$(git -C "$upstream" rev-parse HEAD)
 cat >"$upstream/tools/_textlint/run.sh" <<'STUB'
 [ -f "${0%/*}/../_cspell/clean.sh" ] || exit 9
+case $(<"$0") in *$'\r'*) exit 9 ;; esac
 echo "args=$#:$* index=${GIT_INDEX_FILE:-} token=${GH_TOKEN:-}${GITHUB_TOKEN:-} pwd=$PWD"
 exit "${STUB_STATUS:-0}"
 STUB
@@ -118,6 +123,18 @@ check 'キャッシュの sha に run.sh がない' 2 'を消して実行し直�
 check 'キャッシュの sha が壊れた symlink' 0 'args=' link
 check 'キャッシュの sha がファイル' 0 'args=' file
 
+mkdir -p "$work/read-only/tmp" "$work/bad-rm"
+chmod 500 "$work/read-only/tmp"
+check 'キャッシュに書き込めない' 2 'mktemp: ' read-only
+printf '#!/bin/sh\necho "偽物の rm の失敗" >&2\nexit 1\n' >"$work/bad-rm/rm"
+chmod +x "$work/bad-rm/rm"
+check '失敗のあと、一時ディレクトリも消せない' 2 '偽物の rm の失敗' bad-rm-cache PROSE_URL="$work/none" PATH="$work/bad-rm:$PATH"
+
+echo '* text eol=crlf' >"$work/attributes"
+check '利用者の core.autocrlf' 0 'args=' autocrlf GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=true
+check '利用者の core.attributesFile' 0 'args=' attributes-file \
+	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.attributesFile GIT_CONFIG_VALUE_0="$work/attributes"
+
 ci=(GITHUB_ACTIONS=true GITHUB_REPOSITORY=someone/repo PROSE_URL="$origin" GH_TOKEN=t PATH="$bin:$PATH")
 check 'CI: ahead' 0 'token= ' ci "${ci[@]}" COMPARE=ahead
 check 'CI: identical' 0 'token= ' ci "${ci[@]}" COMPARE=identical
@@ -159,6 +176,21 @@ done
 got=$(cd "$work/parallel" && find . -mindepth 1 -maxdepth 2 | sort)
 want=$(printf '%s\n' "./$stub" "./$stub/tools" ./tmp | sort)
 [ "$got" = "$want" ] || report '同時に実行したあとのキャッシュ' "$want" "$got"
+
+# <sha>/ がないと判断した直後に、別のプロセスが公開した状態を作る
+mkdir "$work/publish"
+cat >"$work/publish/rm" <<RM
+#!/usr/bin/env bash
+if [ "\$*" = "-f $work/published/$stub" ]; then
+	cp -R "$work/sha/$stub" "$work/published/$stub"
+fi
+exec "$(command -v rm)" "\$@"
+RM
+chmod +x "$work/publish/rm"
+check '取得の直前に別のプロセスが公開' 0 'args=' published PATH="$work/publish:$PATH"
+count=$((count + 1))
+got=$(ls "$work/published/$stub")
+[ "$got" = tools ] || report '取得の直前に公開されたあとのキャッシュ' tools "$got"
 
 good='手元でコマンドを実行する。'
 bad='手元でコマンドを流す。'

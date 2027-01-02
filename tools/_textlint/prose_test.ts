@@ -1205,6 +1205,27 @@ exec '${real}' "$@"
     want: /npm error/,
   },
   {
+    name: 'npm ci の失敗のあと、一時ディレクトリも消せない',
+    setup(r) {
+      const bin = join(r.root, 'bin')
+      mkdirSync(bin)
+      writeFileSync(join(bin, 'rm'), '#!/bin/sh\necho "偽物の rm の失敗" >&2\nexit 1\n', {
+        mode: 0o755,
+      })
+      return {
+        env: {
+          PATH: `${bin}:${env.PATH}`,
+          PROSE_CACHE_DIR: join(r.root, 'cache'),
+          npm_config_cache: join(r.root, 'npm'),
+          npm_config_registry: 'http://127.0.0.1:9',
+          npm_config_fetch_retries: '0',
+        },
+      }
+    },
+    args: ['--all'],
+    want: /npm error[^]*偽物の rm の失敗/,
+  },
+  {
     name: 'HOME がない',
     setup: () => ({
       env: { HOME: undefined, XDG_CACHE_HOME: undefined, PROSE_CACHE_DIR: undefined },

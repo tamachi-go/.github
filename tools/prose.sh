@@ -9,7 +9,7 @@ set -eu -o pipefail
 
 # 終了コード 1 は指摘があるときだけにし、準備の失敗はすべて 2 にする
 work=
-trap 'rm -rf "$work"; exit 2' EXIT
+trap 'rm -rf "$work" || :; exit 2' EXIT
 
 die() {
 	echo "prose: $1" >&2
@@ -51,15 +51,16 @@ dir=$PROSE_CACHE_DIR/$sha
 run=$dir/tools/_textlint/run.sh
 
 if [ ! -d "$dir" ]; then
-	# ファイルや壊れた symlink が残っていたら、取り直す
-	rm -f "$dir"
+	# ファイルや壊れた symlink が残っていたら、取り直す。同時に実行した別のプロセスが公開した直後なら、ディレクトリなので失敗する
+	rm -f "$dir" 2>/dev/null || :
 	work=$(mktemp -d "$PROSE_CACHE_DIR/tmp/XXXXXX")
 	tree=$work/${work##*/}
 	mkdir "$tree"
+	# 利用者の設定で改行が CRLF に変わると、壊れたものが共有のキャッシュに残る
 	# 30 秒続けて 1000 B/s を下回ったら諦める
 	if ! fetch_git init -q --bare "$work/repo" ||
 		! fetch_git --git-dir="$work/repo" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q --no-tags --depth 1 "$url" "$sha" ||
-		! fetch_git --git-dir="$work/repo" archive "$sha" tools/_textlint tools/_cspell/clean.sh | tar -x -C "$tree" ||
+		! fetch_git --git-dir="$work/repo" -c core.autocrlf=false -c core.attributesFile=/dev/null archive "$sha" tools/_textlint tools/_cspell/clean.sh | tar -x -C "$tree" ||
 		[ ! -f "$tree/tools/_textlint/run.sh" ]; then
 		die "$url から $sha の tools/_textlint を取得できませんでした"
 	fi
