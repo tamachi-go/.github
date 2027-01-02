@@ -52,9 +52,15 @@ mise run prose -- --all     # 追跡しているファイル全体
 - 言葉そのものを説明する文では、その言葉をインラインコードにすると指摘されません。
 - 長さの指摘は、文を分けるか箇条書きにします。
 
+## スクリプトを変えるとき
+
+`tools/_textlint` のスクリプトは TypeScript で書き、Node.js でそのまま実行します。Node.js は型を検査しないので、変えたら `mise run ts:typecheck` も実行します。CI でも同じ検査をします。
+
+検査に要る依存は `package.json` の `dependencies` に、型検査だけに使うものは `devDependencies` に書きます。`mise run prose` は `devDependencies` を入れません。型検査に使う依存は `tools/_textlint/node_modules` に入ります。
+
 ## バージョンを変えるとき
 
-textlint とルールのバージョンは `tools/_textlint` の `package.json` と `package-lock.json` だけに書きます。更新は cSpell と同じく Renovate が行います ([Renovate の共通設定](./renovate.md))。
+textlint・ルール・TypeScript のバージョンは `tools/_textlint` の `package.json` と `package-lock.json` だけに書きます。更新は cSpell と同じく Renovate が行います ([Renovate の共通設定](./renovate.md))。
 
 手元で lock を作り直すときは、`tools/_textlint` の `node_modules` と `package-lock.json` を消してから次を実行します。公開から 7 日たっていないバージョンを入れないためのオプションを付けています。
 

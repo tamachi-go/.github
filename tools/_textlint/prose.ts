@@ -6,16 +6,19 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { changedRanges, touches } from './lines.ts';
-import { createProseLinter } from './lint.ts';
+import { type ChangedRange, changedRanges, touches } from './lines.ts';
+import { createProseLinter, type ProseLinter } from './lint.ts';
 
 class ProseError extends Error {}
 
-function git(...args) {
+// ranges がなければファイル全体を検査する
+type Target = { path: string; read: () => Buffer; ranges?: ChangedRange[] };
+
+function git(...args: string[]): Buffer {
   return execFileSync('git', args, { maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] });
 }
 
-function tryGit(...args) {
+function tryGit(...args: string[]): string | undefined {
   try {
     return execFileSync('git', args, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
   } catch {
@@ -25,7 +28,7 @@ function tryGit(...args) {
 
 // フックから受け継いだ GIT_DIR などは別のリポジトリを指すことがあるので外す
 // git commit -a や git commit <file> は GIT_INDEX_FILE の一時的な index をコミットするので、このリポジトリのものなら残す
-function enterRepository(staged) {
+function enterRepository(staged: boolean): void {
   const index = process.env.GIT_INDEX_FILE && resolve(process.env.GIT_INDEX_FILE);
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_PREFIX']) {
     delete process.env[name];
@@ -38,14 +41,14 @@ function enterRepository(staged) {
   }
 }
 
-function splitNul(output) {
+function splitNul(output: Buffer): string[] {
   const names = output.toString().split('\0').slice(0, -1);
   const broken = names.find((name) => name.includes('\ufffd'));
   if (broken !== undefined) throw new ProseError(`ファイル名が UTF-8 ではないので検査できません: ${broken}`);
   return names;
 }
 
-function mergeBase() {
+function mergeBase(): string {
   const candidates = process.env.PROSE_BASE ? [process.env.PROSE_BASE] : ['origin/main', 'main'];
   const base = candidates.find((rev) => tryGit('rev-parse', '--verify', '--quiet', '--end-of-options', `${rev}^{commit}`));
   if (!base) {
@@ -58,12 +61,12 @@ function mergeBase() {
   return commit;
 }
 
-const isMarkdown = (path) => /\.md$/i.test(path);
-const isRegular = (path) => lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
-const readWorktree = (path) => readFileSync(path);
+const isMarkdown = (path: string) => /\.md$/i.test(path);
+const isRegular = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+const readWorktree = (path: string) => readFileSync(path);
 
 // BOM は decode が除く。UTF-16 の文字は UTF-8 としても読めることがあるので、改行などに含まれる NUL でも見分ける
-function decode(bytes, path) {
+function decode(bytes: Buffer, path: string): string {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     if (!text.includes('\0')) return text;
@@ -72,14 +75,15 @@ function decode(bytes, path) {
 }
 
 // 利用者の diff.* の設定で出力が変わらないよう、結果に響くものは引数で決める
-function changedFiles(target, read) {
+function changedFiles(target: string[], read: (path: string) => Buffer): Target[] {
   const options = ['--no-ext-diff', '--no-textconv', '--no-color', '--find-renames'];
   const fields = splitNul(git('diff', ...options, '--raw', '-z', ...target));
-  const files = [];
-  while (fields.length > 0) {
-    const [, mode, , , status] = fields.shift().split(' ');
+  const files: Target[] = [];
+  for (let entry = fields.shift(); entry !== undefined; entry = fields.shift()) {
+    const [, mode = '', , , status = ''] = entry.split(' ');
     const paths = fields.splice(0, /^[RC]/.test(status) ? 2 : 1);
     const path = paths.at(-1);
+    if (!mode || !status || path === undefined) throw new Error(`git diff --raw の出力を読めません: ${entry}`);
     if (!isMarkdown(path)) continue;
     if (status === 'U') throw new ProseError(`マージの衝突が残っているので検査できません: ${path}`);
     // 削除とシンボリックリンクなどを除く
@@ -90,8 +94,8 @@ function changedFiles(target, read) {
   return files;
 }
 
-function filesToCheck(mode) {
-  const whole = (path) => ({ path, read: () => readWorktree(path) });
+function filesToCheck(mode: string | undefined): Target[] {
+  const whole = (path: string): Target => ({ path, read: () => readWorktree(path) });
   switch (mode) {
     case '--all':
       return splitNul(git('ls-files', '-z')).filter((path) => isMarkdown(path) && isRegular(path)).map(whole);
@@ -107,16 +111,18 @@ function filesToCheck(mode) {
   }
 }
 
-async function main([modulesDir, ...args]) {
-  if (args.length > 1 || (args.length === 1 && !['--staged', '--all'].includes(args[0]))) {
+async function main([modulesDir, ...args]: string[]): Promise<number> {
+  if (modulesDir === undefined) throw new ProseError('node_modules のあるディレクトリを指定してください');
+  const [mode] = args;
+  if (args.length > 1 || (mode !== undefined && !['--staged', '--all'].includes(mode))) {
     throw new ProseError(`引数は --staged か --all のどちらか 1 つです: ${args.join(' ')}`);
   }
-  const mode = args[0];
   enterRepository(mode === '--staged');
   const files = filesToCheck(mode).filter(({ ranges }) => ranges === undefined || ranges.length > 0);
-  const lint = files.length > 0 ? createProseLinter(modulesDir) : undefined;
+  let lint: ProseLinter | undefined;
   let count = 0;
   for (const { path, read, ranges } of files) {
+    lint ??= createProseLinter(modulesDir);
     const text = decode(read(), path);
     for (const finding of await lint(text)) {
       if (ranges && !touches(finding.scope, ranges)) continue;

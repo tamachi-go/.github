@@ -3,9 +3,13 @@
   "private": true,
   "type": "module",
   "description": "tamachi-go の mise run prose が使う textlint とルールを package-lock.json で間接依存まで固定する",
-  "devDependencies": {
+  "dependencies": {
     "textlint": "16.2.1",
     "textlint-rule-prh": "6.1.1",
     "textlint-rule-sentence-length": "5.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
   }
 }

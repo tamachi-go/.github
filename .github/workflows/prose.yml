@@ -73,5 +73,8 @@ jobs:
         if: steps.changes.outputs.relevant == 'true'
         with:
           version: 2026.12.14
+      # Node.js は型を検査せずに実行するので、型の誤りはここで止める
+      - run: mise run ts:typecheck
+        if: steps.changes.outputs.relevant == 'true'
       - if: steps.changes.outputs.relevant == 'true'
         run: node --test tools/_textlint/prose_test.ts

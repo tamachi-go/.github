@@ -7,27 +7,28 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { changedRanges, lineRange, touches } from './lines.ts';
+import type { TxtNodeRange } from '@textlint/ast-node-types';
+import { type ChangedRange, changedRanges, type LineRange, lineRange, touches } from './lines.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const work = mkdtempSync(join(tmpdir(), 'prose-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
-const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
+const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
 for (const name of Object.keys(env)) {
   if (/^GIT_(?!CONFIG_)|^PROSE_BASE$/.test(name)) delete env[name];
 }
 
 function newRepo() {
   const root = mkdtempSync(join(work, 'repo-'));
-  const git = (...args) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   git('init', '-q', '-b', 'main');
   git('config', 'user.name', 'test');
   git('config', 'user.email', 'test@example.com');
   return {
     root,
     git,
-    write(path, text) {
+    write(path: string, text: string | Buffer) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), text);
     },
@@ -38,7 +39,9 @@ function newRepo() {
   };
 }
 
-function prose(cwd, args = [], extra = {}, tool = here) {
+type Repo = ReturnType<typeof newRepo>;
+
+function prose(cwd: string, args: string[] = [], extra: NodeJS.ProcessEnv = {}, tool = here) {
   const { status, stdout, stderr } = spawnSync('bash', [join(tool, 'run.sh'), ...args], {
     cwd,
     env: { ...env, ...extra },
@@ -49,7 +52,7 @@ function prose(cwd, args = [], extra = {}, tool = here) {
 }
 
 test('変わった行の範囲', async (t) => {
-  const cases = [
+  const cases: { name: string; patch: string; want: ChangedRange[] }[] = [
     { name: '1 行の変更', patch: '@@ -5 +5 @@ x\n-a\n+b\n', want: [{ first: 5, last: 5 }] },
     { name: '複数行の追加', patch: '@@ -4,0 +5,3 @@\n+a\n+b\n+c\n', want: [{ first: 5, last: 7 }] },
     { name: '途中の行の削除', patch: '@@ -5,2 +4,0 @@\n-a\n-b\n', want: [{ first: 4, last: 5, joined: true }] },
@@ -62,7 +65,7 @@ test('変わった行の範囲', async (t) => {
 });
 
 test('5〜7 行目の文にかかるか', async (t) => {
-  const cases = [
+  const cases: { name: string; range: ChangedRange; want: boolean }[] = [
     { name: '直前の行', range: { first: 4, last: 4 }, want: false },
     { name: '先頭の行', range: { first: 5, last: 5 }, want: true },
     { name: '途中の行', range: { first: 6, last: 6 }, want: true },
@@ -84,7 +87,7 @@ test('5〜7 行目の文にかかるか', async (t) => {
 });
 
 test('文字の範囲がかかる行', async (t) => {
-  const cases = [
+  const cases: { name: string; text?: string; range: TxtNodeRange; want: LineRange }[] = [
     { name: '1 行目', range: [0, 1], want: { first: 1, last: 1 } },
     { name: '末尾の改行を含む', range: [0, 2], want: { first: 1, last: 1 } },
     { name: '末尾の空行を含む', text: 'あ\n\n  い', range: [0, 5], want: { first: 1, last: 1 } },
@@ -97,12 +100,12 @@ test('文字の範囲がかかる行', async (t) => {
   }
 });
 
-const a = (length) => 'あ'.repeat(length);
+const a = (length: number) => 'あ'.repeat(length);
 const over = `${a(101)}\n`;
 const length = 'sentence-length';
 
 // 期待する指摘 (want) は「行 ルール」の形で書く
-const textCases = [
+const textCases: { text: string; want: string[] }[] = [
   { text: a(99), want: [] },
   { text: a(100), want: [] },
   { text: a(101), want: [`1 ${length}`] },
@@ -127,13 +130,13 @@ const textCases = [
   { text: '`'.concat('x'.repeat(100), '`だ'), want: [`1 ${length}`] },
   // 原文の字下げ・絵文字・文字参照・太字などで、行がずれない
   ...[
-    (x) => `- 一。\n  二。\n  三。\n  ${x}`,
-    (x) => `1. 一。\n   二。\n   三。\n   ${x}`,
-    (x) => `- 一\n  - 二。\n    三。\n    ${x}`,
-    (x) => `🎉 完了。😀 短い。\n✅ 済み。\n🚀 速い。\n${x}`,
-    (x) => `\`x\` は &lt;name&gt; です。\n&amp;&#x1f600;\\*。\n三。\n${x}`,
-    (x) => `- **設定の手順。\n  短い**です。\n  三。\n  ${x}`,
-    (x) => `- 一 \`a\n  b\`。<br>\n  三。  \n  ${x}`,
+    (x: string) => `- 一。\n  二。\n  三。\n  ${x}`,
+    (x: string) => `1. 一。\n   二。\n   三。\n   ${x}`,
+    (x: string) => `- 一\n  - 二。\n    三。\n    ${x}`,
+    (x: string) => `🎉 完了。😀 短い。\n✅ 済み。\n🚀 速い。\n${x}`,
+    (x: string) => `\`x\` は &lt;name&gt; です。\n&amp;&#x1f600;\\*。\n三。\n${x}`,
+    (x: string) => `- **設定の手順。\n  短い**です。\n  三。\n  ${x}`,
+    (x: string) => `- 一 \`a\n  b\`。<br>\n  三。  \n  ${x}`,
   ].flatMap((text) => [
     { text: text('設定を行う。'), want: ['4 prh'] },
     { text: text('**新しい版**を使う。'), want: ['4 prh'] },
@@ -201,14 +204,22 @@ test('文章ごとの指摘', async (t) => {
   }
   // prh は読めない正規表現を文字列として扱うので、どの語も少なくとも 1 つは指摘される例を持つようにする
   await t.test('辞書のどの語にも指摘する例がある', () => {
-    const expected = [...readFileSync(join(here, 'prh.yml'), 'utf8').matchAll(/expected: (.+)/g)].map(([, word]) => word);
+    const expected = [...readFileSync(join(here, 'prh.yml'), 'utf8').matchAll(/expected: (.+)/g)].map(([, word = '']) => word);
     const { stdout } = spawnSync('bash', [join(here, 'run.sh'), '--all'], { cwd: repo.root, env, encoding: 'utf8' });
     assert.deepEqual(expected.filter((word) => !stdout.includes(`=> ${word.replace('$1', '対応')} `)), []);
   });
 });
 
+type ModeCase = {
+  name: string;
+  base?: Record<string, string>;
+  config?: Record<string, string>;
+  change: (repo: Repo) => void;
+  want: string[];
+};
+
 // main に base をコミットし、ブランチで change をしたあとの検査
-const modeCases = [
+const modeCases: ModeCase[] = [
   {
     name: '変えていない行の違反は出さない',
     base: { 'a.md': `${over}\n短い\n\n${over}` },
@@ -234,14 +245,14 @@ const modeCases = [
   ].map(({ rule, before, after, lines }) => ({
     name: `前の行だけを変えた文の ${rule} (${after.slice(-8).replace('\n', ' ')})`,
     base: { 'a.md': `${before}\n` },
-    change: (r) => r.write('a.md', `${after}\n`),
+    change: (r: Repo) => r.write('a.md', `${after}\n`),
     want: [`a.md:${lines} ${rule}`],
   })),
   ...[
-    { name: '字下げ', text: (x, y) => `- 一。\n  二。\n  ${x}\n  ${y}\n` },
-    { name: '絵文字', text: (x, y) => `🎉 完了。😀 短い。\n✅ 済み。\n${x}\n${y}\n` },
-    { name: '文字参照', text: (x, y) => `\`x\` は &lt;name&gt; です。\n二。\n${x}\n${y}\n` },
-    { name: '太字', text: (x, y) => `- **設定の手順。\n  短い**です。\n  ${x}\n  ${y}\n` },
+    { name: '字下げ', text: (x: string, y: string) => `- 一。\n  二。\n  ${x}\n  ${y}\n` },
+    { name: '絵文字', text: (x: string, y: string) => `🎉 完了。😀 短い。\n✅ 済み。\n${x}\n${y}\n` },
+    { name: '文字参照', text: (x: string, y: string) => `\`x\` は &lt;name&gt; です。\n二。\n${x}\n${y}\n` },
+    { name: '太字', text: (x: string, y: string) => `- **設定の手順。\n  短い**です。\n  ${x}\n  ${y}\n` },
   ].flatMap(({ name, text }) =>
     [
       { rule: 'prh', bad: '設定を行う。' },
@@ -250,13 +261,13 @@ const modeCases = [
       {
         name: `${name}があっても、変えた行の ${rule} を出す`,
         base: { 'a.md': text('三。', '短い。') },
-        change: (r) => r.write('a.md', text('三。', bad)),
+        change: (r: Repo) => r.write('a.md', text('三。', bad)),
         want: [`a.md:4 ${rule}`],
       },
       {
         name: `${name}があっても、変えていない次の行の ${rule} は出さない`,
         base: { 'a.md': text('三。', bad) },
-        change: (r) => r.write('a.md', text('変えた。', bad)),
+        change: (r: Repo) => r.write('a.md', text('変えた。', bad)),
         want: [],
       },
     ]),
@@ -309,12 +320,14 @@ const modeCases = [
   },
 ];
 
-for (const { title, args, finish, cases } of [
+const modes: { title: string; args: string[]; finish: (repo: Repo) => void; cases: ModeCase[] }[] = [
   { title: '引数なし、コミット後', args: [], finish: (r) => r.commit(), cases: modeCases },
   // git add していない改名は、削除と新規に見える
   { title: '引数なし、git add の前', args: [], finish: () => {}, cases: modeCases.filter(({ name }) => !name.startsWith('改名')) },
   { title: '--staged', args: ['--staged'], finish: (r) => r.git('add', '-A'), cases: modeCases },
-]) {
+];
+
+for (const { title, args, finish, cases } of modes) {
   test(`変更した行 (${title})`, async (t) => {
     for (const { name, base = {}, config = {}, change, want } of cases) {
       await t.test(name, () => {
@@ -385,8 +398,17 @@ test('検査する内容とコミットの選び方', async (t) => {
   }
 });
 
+type ErrorCase = {
+  name: string;
+  // 検査するディレクトリと環境変数を変えるときだけ返す
+  setup: (repo: Repo) => { cwd?: string; env?: NodeJS.ProcessEnv } | void;
+  args?: string[];
+  env?: NodeJS.ProcessEnv;
+  want: RegExp;
+};
+
 // 0 件として通さず、終了コード 2 と理由で止める
-const errorCases = [
+const errorCases: ErrorCase[] = [
   {
     name: '比べるコミットがない',
     setup(r) {
@@ -444,7 +466,7 @@ const errorCases = [
   ].flatMap(({ name, bytes }) =>
     ['--all', '--staged'].map((mode) => ({
       name: `${name}、${mode}`,
-      setup(r) {
+      setup(r: Repo) {
         r.write('a.md', bytes);
         r.git('add', '-A');
       },
@@ -501,7 +523,7 @@ test('検査できないときは止める', async (t) => {
 });
 
 test('設定か辞書が壊れているときは止める', async (t) => {
-  const cases = [
+  const cases: { name: string; file: string; text: string | undefined; want: RegExp }[] = [
     { name: '設定のルールを読み込めない', file: '.textlintrc.json', text: '{ "rules": { "no-such-rule": true } }', want: /textlint-rule-no-such-rule/ },
     { name: '設定の rules が空', file: '.textlintrc.json', text: '{ "rules": {} }', want: /rules がないか、空/ },
     { name: '設定の rules の綴り違い', file: '.textlintrc.json', text: '{ "rule": { "prh": true } }', want: /rules がないか、空/ },
