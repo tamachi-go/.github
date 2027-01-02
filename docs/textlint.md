@@ -186,7 +186,7 @@ PROSE_URL=<このリポジトリの clone のパス> PROSE_SHA=<コミットの 
   gh api repos/tamachi-go/.github/actions/workflows/copied-scripts.yml --jq .state
   ```
 
-private のリポジトリは手元で見ます。比べるのは、渡したリポジトリの `HEAD` のコミットです。
+private のリポジトリは手元で見ます。このリポジトリと調べるリポジトリの `main` を最新にしてから、このリポジトリの直下で次を実行します。比べるのは、このリポジトリの作業ツリーのファイルと、渡したリポジトリの `HEAD` のコミットです。
 
 ```sh
 bash tools/check-copied-scripts.sh <リポジトリのパス>...
