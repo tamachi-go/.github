@@ -77,6 +77,14 @@ function collectSentences(splitAST, ranges) {
   });
 }
 
+// prh は rules がなければ何も指摘せず、pattern がなければ expected をパターンにする。どちらも綴りを誤ると黙って 0 件になる
+function checkDictionary(prh, path) {
+  const { rules } = prh.fromYAMLFilePath(path);
+  if (!rules?.length) throw new Error(`${path} に rules がないか、空です`);
+  const broken = rules.find(({ raw }) => !raw.pattern && !raw.patterns);
+  if (broken) throw new Error(`${path} の「${broken.expected}」に pattern か patterns がありません`);
+}
+
 // textlint の loadTextlintrc は設定を読めないとルールなしで続けて 0 件になるので、設定とルールを自分で読む
 export function createProseLinter(modulesDir) {
   const require = createRequire(join(modulesDir, 'package.json'));
@@ -86,9 +94,14 @@ export function createProseLinter(modulesDir) {
   };
   const { createLinter } = require('textlint');
   const { TextlintKernelDescriptor } = require('@textlint/kernel');
-  const config = JSON.parse(readFileSync(join(here, '.textlintrc.json'), 'utf8'));
+  const configPath = join(here, '.textlintrc.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  if (Object.keys(config.rules ?? {}).length === 0) throw new Error(`${configPath} に rules がないか、空です`);
   // ルールが使うものと同じバージョンを読む
   const requireFrom = (name) => createRequire(require.resolve(name));
+  for (const path of config.rules.prh?.rulePaths ?? []) {
+    checkDictionary(requireFrom('textlint-rule-prh')('prh'), join(here, path));
+  }
   const { splitAST } = requireFrom('textlint-rule-sentence-length')('sentence-splitter');
   const sentences = [];
   const linter = createLinter({

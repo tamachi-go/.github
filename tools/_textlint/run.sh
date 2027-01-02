@@ -9,6 +9,10 @@
 
 set -eu -o pipefail
 
+# 終了コード 1 は指摘があるときだけにし、準備の失敗はすべて 2 にする
+tmp=
+trap 'rm -rf "$tmp"; exit 2' EXIT
+
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 cache=${PROSE_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/tamachi-go/textlint}
 mkdir -p "$cache/deps/.tmp"
@@ -19,7 +23,6 @@ deps=$deps_dir/$key
 
 if [ ! -d "$deps/node_modules/textlint" ]; then
 	tmp=$(mktemp -d "$deps_dir/.tmp/XXXXXX")
-	trap 'rm -rf "$tmp"' EXIT
 	cp "$here/package.json" "$here/package-lock.json" "$tmp/"
 	# 標準出力は検査の結果だけにする
 	(cd "$tmp" && npm ci --ignore-scripts --no-audit --no-fund) >&2
@@ -28,10 +31,10 @@ if [ ! -d "$deps/node_modules/textlint" ]; then
 	tmp=$deps_dir/$store
 	# 失敗したら、同時に実行した別のプロセスが先に公開しているので、自分のものを消す
 	ln -sn "$store" "$deps" 2>/dev/null || rm -rf "$tmp"
-	trap - EXIT
+	tmp=
 	if [ ! -d "$deps/node_modules/textlint" ]; then
 		echo "prose: textlint がありません。symlink の $deps を消して実行し直してください" >&2
-		exit 2
+		exit 1
 	fi
 fi
 touch -h "$deps" 2>/dev/null || :

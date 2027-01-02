@@ -60,7 +60,16 @@ function mergeBase() {
 
 const isMarkdown = (path) => /\.md$/i.test(path);
 const isRegular = (path) => lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
-const readWorktree = (path) => readFileSync(path, 'utf8');
+const readWorktree = (path) => readFileSync(path);
+
+// BOM は decode が除く。UTF-16 の文字は UTF-8 としても読めることがあるので、改行などに含まれる NUL でも見分ける
+function decode(bytes, path) {
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (!text.includes('\0')) return text;
+  } catch {}
+  throw new ProseError(`UTF-8 のテキストとして読めないので検査できません: ${path}`);
+}
 
 // 利用者の diff.* の設定で出力が変わらないよう、結果に響くものは引数で決める
 function changedFiles(target, read) {
@@ -87,7 +96,7 @@ function filesToCheck(mode) {
     case '--all':
       return splitNul(git('ls-files', '-z')).filter((path) => isMarkdown(path) && isRegular(path)).map(whole);
     case '--staged':
-      return changedFiles(['--cached'], (path) => git('cat-file', 'blob', `:0:${path}`).toString());
+      return changedFiles(['--cached'], (path) => git('cat-file', 'blob', `:0:${path}`));
     default: {
       const untracked = splitNul(git('ls-files', '-z', '--others', '--exclude-standard'));
       return [
@@ -108,7 +117,7 @@ async function main([modulesDir, ...args]) {
   const lint = files.length > 0 ? createProseLinter(modulesDir) : undefined;
   let count = 0;
   for (const { path, read, ranges } of files) {
-    const text = read().replace(/^\ufeff/, '');
+    const text = decode(read(), path);
     for (const finding of await lint(text)) {
       if (ranges && !touches(finding.scope, ranges)) continue;
       count++;
