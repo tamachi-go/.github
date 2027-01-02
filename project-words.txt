@@ -16,3 +16,9 @@ picotool
 automerged
 golangci
 tinygo
+textlint
+textlintrc
+textconv
+noprefix
+PATHSPECS
+shellcheck

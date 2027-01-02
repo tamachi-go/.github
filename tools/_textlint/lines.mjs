@@ -1,0 +1,30 @@
+// git diff -U0 のハンク見出しから、新しい側で変わった範囲を { first, last } (1 始まり、両端を含む) で返す
+// 削除だけのハンクでは行が残らないので、つながった 2 行の組を { first: 直前の行, last: 直後の行, joined: true } で表す
+export function changedRanges(patch) {
+  const ranges = [];
+  for (const [, start, count] of patch.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const first = Number(start);
+    const length = count === undefined ? 1 : Number(count);
+    ranges.push(length === 0 ? { first, last: first + 1, joined: true } : { first, last: first + length - 1 });
+  }
+  return ranges;
+}
+
+// 複数行にわたる文は、途中の 1 行だけが変わっても対象にする
+// 行の削除は、削除した箇所をまたぐ文だけを対象にする
+export function touches(finding, ranges) {
+  return ranges.some((r) =>
+    r.joined
+      ? finding.first <= r.first && r.last <= finding.last
+      : finding.first <= r.last && r.first <= finding.last,
+  );
+}
+
+// 文字の範囲 [start, end) がかかる行。前後の空白と改行は、隣の行まで対象にしないよう除く
+export function lineRange(text, [start, end]) {
+  const body = text.slice(start, end);
+  const from = start + (body.length - body.trimStart().length);
+  const to = Math.max(from, start + body.trimEnd().length - 1);
+  const lineAt = (offset) => text.slice(0, offset).split('\n').length;
+  return { first: lineAt(from), last: lineAt(to) };
+}
