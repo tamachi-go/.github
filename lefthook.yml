@@ -8,15 +8,17 @@ pre-commit:
       run: mise run spell -- {staged_files}
     prose:
       run: mise run prose -- --staged
-    # ts-lint・ts-typecheck・ts-fmt-check は、変わったファイルだけでなく tools/_textlint 全体を見る。ts-* の依存は mise の ts:deps が先に入れる
+    repo-check:
+      run: mise run repo-check
+    # ts-lint・ts-typecheck・ts-fmt-check は、変わったファイルだけでなく tools の TypeScript 全体を見る。ts-* の依存は mise の ts:deps が先に入れる
     ts-lint:
-      root: tools/_textlint/
+      root: tools/
       glob:
         - '*.ts'
         - '*.oxlintrc.json'
       run: mise run ts:lint
     ts-typecheck:
-      root: tools/_textlint/
+      root: tools/
       glob:
         - '*.ts'
         - '*tsconfig.json'
@@ -24,14 +26,14 @@ pre-commit:
     # 整形し直してステージするのは、ステージしたファイルだけ
     ts-fmt:
       priority: 1
-      root: tools/_textlint/
+      root: tools/
       glob: '*.ts'
-      run: mise run ts:deps && mise exec -- node_modules/.bin/oxfmt {staged_files}
+      run: mise run ts:deps && mise exec -- _textlint/node_modules/.bin/oxfmt --config _textlint/.oxfmtrc.json {staged_files}
       stage_fixed: true
     # 設定を変えると、ステージしていないファイルの書式も変わりうる
     ts-fmt-check:
       priority: 2
-      root: tools/_textlint/
+      root: tools/
       glob: '*.oxfmtrc.json'
       run: mise run ts:fmt:check
     sh-fmt:

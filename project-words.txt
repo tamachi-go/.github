@@ -35,3 +35,6 @@ urandom
 gsub
 RSTART
 RLENGTH
+gofmt
+goimports
+vize

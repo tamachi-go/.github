@@ -1,0 +1,152 @@
+// CI とフックから呼ばれるコマンドを、実行せずに読み取る
+// 読めない書き方は「呼ばれていない」とみなす。限界は docs/repo-check.md
+
+import { basename } from 'node:path'
+
+// line は 1 始まり。body は key より深い行
+type Entry = { key: string; value: string; body: string; line: number }
+// 目標・スクリプト・タスクの名前から、実行するシェルのコマンドを引く。依存は make や mise run の呼び出しとして入れる
+export type Runners = Record<'make' | 'script' | 'task', Map<string, string>>
+
+const fold = (text: string) => text.replace(/\s*\n\s*/g, ' ')
+
+export function readYaml(text: string): Entry[] {
+  const lines = text.split(/\r?\n/)
+  const entries: Entry[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const match = /^((?: *- +)* *)(["']?)([\w-]+)\2:(?: +(.*))?$/.exec(lines[i] ?? '')
+    if (!match) continue
+    const [, { length: column } = '', , key = '', rest = ''] = match
+    let end = i + 1
+    for (; end < lines.length; end++) {
+      const [indent = '', item] = /^ *(- )?/.exec(lines[end] ?? '') ?? []
+      const depth = item ? indent.length - 2 : indent.length
+      if (lines[end]?.trim() && depth < column + (item ? 0 : 1)) break
+    }
+    const body = lines.slice(i + 1, end).join('\n')
+    const first = rest.replace(/^#.*/, '')
+    const quoted = /^(["'])(.*)\1 *(?:#.*)?$/.exec(first)
+    const block = /^([|>])[-+\d]* *(?:#.*)?$/.exec(first)
+    let value = ''
+    if (block) value = block[1] === '|' ? body : fold(body)
+    else if (quoted) value = quoted[2] ?? ''
+    else if (first)
+      value = `${first.replace(/ #.*/, '')} ${fold(body.replace(/^ *#.*/gm, ''))}`.trim()
+    entries.push({ key, value, body, line: i + 1 })
+    // 値の続きの行をキーとして読まない
+    if (first) i = end - 1
+  }
+  return entries
+}
+
+export function readMakefile(text: string): Map<string, string> {
+  const targets = new Map<string, string>()
+  const add = (names: string[], command: string) => {
+    for (const name of names) targets.set(name, `${targets.get(name) ?? ''}${command}\n`)
+  }
+  let current: string[] = []
+  for (const line of text.replace(/\\\r?\n/g, ' ').split(/\r?\n/)) {
+    if (line.startsWith('\t')) {
+      add(current, line.replace(/^\s*[@+-]*/, ''))
+      continue
+    }
+    const rule = /^([^:=#\s][^:=#]*)::?(?!=)([^#;]*)(?:;(.*))?/.exec(line)
+    if (!rule) continue
+    current = (rule[1] ?? '').trim().split(/\s+/)
+    add(current, `make ${rule[2]}\n${rule[3] ?? ''}`)
+  }
+  return targets
+}
+
+export function readPackageJson(text: string): Map<string, string> {
+  return new Map(Object.entries<string>(JSON.parse(text || '{}').scripts ?? {}))
+}
+
+const tomlString = String.raw`'''[\s\S]*?'''|"""[\s\S]*?"""|'[^'\n]*'|"(?:\\.|[^"\\\n])*"`
+
+export function readMiseToml(text: string): Map<string, string> {
+  const strings = (section: string, key: string): string[] => {
+    const assignment = new RegExp(
+      `^${key}\\s*=\\s*(${tomlString}|\\[(?:${tomlString}|#.*|[\\s,])*\\])`,
+      'm',
+    )
+    const value = assignment.exec(section)?.[1] ?? ''
+    return [...value.matchAll(new RegExp(`${tomlString}|#.*`, 'g'))].map(([token]) => {
+      const body = token.replace(/^('''|"""|'|")([\s\S]*)\1$/, '$2')
+      return token.startsWith('"') ? body.replace(/\\(["\\])/g, '$1') : body
+    })
+  }
+  const sections = text.split(/^\[([\w."':-]+)\][ \t]*(?:#.*)?$/m)
+  const tasks = new Map<string, string>()
+  for (let i = 1; i < sections.length; i += 2) {
+    const name = /^tasks\.(["']?)(.+)\1$/.exec(sections[i] ?? '')?.[2]
+    const section = sections[i + 1] ?? ''
+    if (name === undefined) continue
+    const depends = strings(section, 'depends').map(task => `mise run ${task}`)
+    tasks.set(name, [...depends, ...strings(section, 'run')].join('\n'))
+  }
+  return tasks
+}
+
+// Makefile の $(RUN) などは括弧で切れるので、続くコマンドはそのまま先頭に来る
+function splitCommands(text: string): string[][] {
+  const commands: string[][] = [[]]
+  const source = text.replace(/\\\r?\n/g, ' ').replace(/\$[({]MAKE[)}]/g, 'make')
+  const token = /#.*|[;&|()\n]|(?:\\.|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|[^\s;&|()'"\\])+/g
+  for (const [word] of source.matchAll(token)) {
+    if (word.startsWith('#')) continue
+    if (/^[;&|()\n]$/.test(word)) commands.push([])
+    else commands.at(-1)?.push(word.replace(/["']/g, ''))
+  }
+  return commands
+}
+
+// 大文字の名前と数は、env -u NAME や xargs -n 1 のようなオプションの値
+const prefix =
+  /^(?:if|then|else|elif|while|until|do|!|\{|time|exec|env|nice|xargs|npx|-.*|\d+|[A-Z][A-Z\d_]*|\w+=.*)$/
+
+// シェルのコマンドから呼ばれるものを、make・pnpm・mise の先までたどって「名前 引数...」の形で返す
+// 目標の名前が変数なら、matrix の値をすべて当てはめる
+export function calledCommands(
+  text: string,
+  runners: Runners,
+  matrix: string[] = [],
+  seen = new Set<string>(),
+): string[] {
+  const follow = (kind: keyof Runners, names: string[]) =>
+    names
+      .flatMap(name => (name.includes('$') ? matrix : [name]))
+      .flatMap(name => {
+        const next = runners[kind].get(name)
+        if (next === undefined || seen.has(`${kind} ${name}`)) return []
+        seen.add(`${kind} ${name}`)
+        return calledCommands(next, runners, [], seen)
+      })
+
+  const read = (words: string[]): string[] => {
+    const start = words.findIndex(word => !prefix.test(word))
+    if (start < 0) return []
+    const [head = '', ...args] = words.slice(start)
+    const name = basename(head)
+    const operands = args.filter(arg => !arg.startsWith('-'))
+    const [command = '', target = ''] = operands
+    const afterCommand = args.slice(args.indexOf(command) + 1)
+    switch (name) {
+      case 'make':
+        // ほかの Makefile は読まない
+        if (args.some(arg => /^(?:-C|-f|--directory|--file|--makefile)/.test(arg))) return []
+        return follow('make', operands)
+      case 'mise':
+        if (command === 'run' || command === 'r') return follow('task', [target])
+        if (command !== 'exec' && command !== 'x') return []
+        return read(afterCommand.slice(afterCommand.indexOf('--') + 1))
+      case 'pnpm':
+      case 'npm':
+        if (command === 'exec') return read(afterCommand)
+        return follow('script', [command === 'run' ? target : command])
+    }
+    if (/^(?:--?version|version|-V|--help|-h)$/.test(args[0] ?? '')) return []
+    return [[name, ...args].join(' ')]
+  }
+  return splitCommands(text).flatMap(read)
+}
