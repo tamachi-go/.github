@@ -519,6 +519,13 @@ test('指摘の表示', async t => {
       ],
     },
     {
+      name: '20 字目が絵文字の長い文',
+      text: `${a(19)}😀${a(90)}`,
+      want: [
+        `a.md:1: 111 字の文です。文を分けるか箇条書きにして、100 字以内にしてください 「${a(19)}😀…」 (sentence-length)`,
+      ],
+    },
+    {
       name: '活用の途中で一致し、前後が 10 字',
       text: '手元でコマンドを何度も流して確かめてから次に進',
       want: [
@@ -770,6 +777,12 @@ const modeCases: ModeCase[] = [
       want,
     }
   }),
+  {
+    name: '折り返した文の改行を CRLF に変える',
+    base: { 'a.md': `${a(60)}\n${a(60)}\n\n手元で\nテストを流す\n` },
+    change: r => r.write('a.md', `${a(60)}\r\n${a(60)}\r\n\r\n手元で\r\nテストを流す\r\n`),
+    want: [],
+  },
   {
     name: '文の後ろに空白と <br> を足す',
     base: { 'a.md': '版を上げる\n' },
@@ -1080,17 +1093,31 @@ const errorCases: ErrorCase[] = [
     want: /衝突が残っている/,
   },
   ...[[], ['--staged']].map(args => ({
-    name: `変更前の内容がない (${args[0] ?? '引数なし'})`,
+    name: `変更前の内容を読めない (${args[0] ?? '引数なし'})`,
     setup(r: Repo) {
       r.write('a.md', over)
       r.commit()
-      const blob = r.git('rev-parse', 'HEAD:a.md').trim()
-      rmSync(join(r.root, '.git/objects', blob.slice(0, 2), blob.slice(2)), { force: true })
       r.write('a.md', `${over}テストを流す\n`)
       r.git('add', '-A')
+      // オブジェクトを消すと、先に実行する git diff も失敗する。変更前の内容を読む git cat-file だけを失敗させる
+      const real = execFileSync('sh', ['-c', 'command -v git'], { env, encoding: 'utf8' }).trim()
+      const bin = join(r.root, '.git/bin')
+      mkdirSync(bin)
+      writeFileSync(
+        join(bin, 'git'),
+        `#!/bin/sh
+case "$1 $3" in
+"cat-file :0:"*) ;;
+"cat-file "*) echo "変更前の内容を読む git cat-file の失敗" >&2; exit 1 ;;
+esac
+exec '${real}' "$@"
+`,
+        { mode: 0o755 },
+      )
+      return { env: { PATH: `${bin}:${env.PATH}` } }
     },
     args,
-    want: /unable to read/,
+    want: /変更前の内容を読む git cat-file の失敗/,
   })),
   { name: '知らない引数', setup: r => r.commit(), args: ['--al'], want: /--staged か --all/ },
   {
