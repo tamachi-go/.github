@@ -12,11 +12,11 @@ export function changedRanges(patch) {
 
 // 複数行にわたる文は、途中の 1 行だけが変わっても対象にする
 // 行の削除は、削除した箇所をまたぐ文だけを対象にする
-export function touches(finding, ranges) {
+export function touches(sentence, ranges) {
   return ranges.some((r) =>
     r.joined
-      ? finding.first <= r.first && r.last <= finding.last
-      : finding.first <= r.last && r.first <= finding.last,
+      ? sentence.first <= r.first && r.last <= sentence.last
+      : sentence.first <= r.last && r.first <= sentence.last,
   );
 }
 

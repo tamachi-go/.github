@@ -110,7 +110,7 @@ async function main([modulesDir, ...args]) {
   for (const { path, read, ranges } of files) {
     const text = read().replace(/^\ufeff/, '');
     for (const finding of await lint(text)) {
-      if (ranges && !touches(finding, ranges)) continue;
+      if (ranges && !touches(finding.scope, ranges)) continue;
       count++;
       const lines = finding.first === finding.last ? finding.first : `${finding.first}-${finding.last}`;
       console.log(`${path}:${lines}: ${finding.message.replaceAll('\n', ' ')} (${finding.ruleId})`);

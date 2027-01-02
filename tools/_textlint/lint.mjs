@@ -63,6 +63,20 @@ function markStart(rule) {
 
 const wrappers = { 'sentence-length': perLine, prh: markStart };
 
+// 何も指摘せず、文の範囲を ranges に集めるルール
+function collectSentences(splitAST, ranges) {
+  return ({ Syntax }) => ({
+    [Syntax.Paragraph](node) {
+      for (const part of splitAtBreaks(node, Syntax)) {
+        ranges.push(...splitAST(part).children.filter(({ type }) => type === 'Sentence').map(({ range }) => range));
+      }
+    },
+    [Syntax.Header](node) {
+      ranges.push(node.range);
+    },
+  });
+}
+
 // textlint の loadTextlintrc は設定を読めないとルールなしで続けて 0 件になるので、設定とルールを自分で読む
 export function createProseLinter(modulesDir) {
   const require = createRequire(join(modulesDir, 'package.json'));
@@ -73,6 +87,10 @@ export function createProseLinter(modulesDir) {
   const { createLinter } = require('textlint');
   const { TextlintKernelDescriptor } = require('@textlint/kernel');
   const config = JSON.parse(readFileSync(join(here, '.textlintrc.json'), 'utf8'));
+  // ルールが使うものと同じバージョンを読む
+  const requireFrom = (name) => createRequire(require.resolve(name));
+  const { splitAST } = requireFrom('textlint-rule-sentence-length')('sentence-splitter');
+  const sentences = [];
   const linter = createLinter({
     descriptor: new TextlintKernelDescriptor({
       configBaseDir: here,
@@ -81,19 +99,25 @@ export function createProseLinter(modulesDir) {
           const rule = load(`textlint-rule-${ruleId}`);
           return { ruleId, rule: wrappers[ruleId]?.(rule) ?? rule, options };
         }),
+        { ruleId: 'sentences', rule: collectSentences(splitAST, sentences) },
       ],
       filterRules: [],
       plugins: [{ pluginId: 'markdown', plugin: load('@textlint/textlint-plugin-markdown') }],
     }),
   });
 
+  // scope は、指摘を含む文の行。変更した行と重なるかは、指摘の行ではなくこちらで決める
   return async (text) => {
+    sentences.length = 0;
     const { messages } = await linter.lintText(text, 'text.md');
     return (
       messages
         // 100 字は日本語の文の目安なので、英語だけの文には当てはめない
         .filter(({ ruleId, range }) => ruleId !== 'sentence-length' || japanese.test(text.slice(...range)))
-        .map(({ ruleId, message, range }) => ({ ruleId, message, ...lineRange(text, range) }))
+        .map(({ ruleId, message, range }) => {
+          const sentence = sentences.find(([start, end]) => start <= range[0] && range[0] < end);
+          return { ruleId, message, ...lineRange(text, range), scope: lineRange(text, sentence ?? range) };
+        })
     );
   };
 }
