@@ -405,11 +405,13 @@ table('例外', [
     files: { 'a.js': '', 'b.js': '', ...sh, ...exceptions({ 'a.js': 'x', 'shfmt@ci': 'x' }) },
     want: ['b.js', 'shellcheck@ci', 'shellcheck@hook', 'shfmt@hook'],
   },
-  ...['', ' ', null].map(reason => ({
-    name: `理由が ${JSON.stringify(reason)}`,
-    files: { 'a.js': '', ...exceptions({ 'a.js': reason }) },
-    want: ['"a.js" に、例外にする理由'],
-  })),
+  ...['a.js', 'a.rb'].flatMap(path =>
+    ['', ' ', null].map(reason => ({
+      name: `${path} の理由が ${JSON.stringify(reason)}`,
+      files: { [path]: '', ...exceptions({ [path]: reason }) },
+      want: [`"${path}" に、例外にする理由`],
+    })),
+  ),
   {
     name: 'ファイルがない',
     files: exceptions({ 'a.js': 'x' }),
@@ -421,9 +423,24 @@ table('例外', [
     want: ['"shfmt@ci" は、もう当てはまらない'],
   },
   {
-    name: '表にない種類は例外にできない',
-    files: { 'a.rb': '', ...exceptions({ 'a.rb': 'x' }) },
-    want: ['a.rb: 検査の要否', '"a.rb" は、もう当てはまらない'],
+    name: '表にない種類',
+    files: { 'dir/a b.rb': '', ...exceptions({ 'dir/a b.rb': 'x' }) },
+    want: [],
+  },
+  {
+    name: '表にない種類: 同じ種類のほかのファイルには効かない',
+    files: { 'a.rb': '', 'dir/a.rb': '', ...exceptions({ 'a.rb': 'x' }) },
+    want: ['dir/a.rb: 検査の要否'],
+  },
+  {
+    name: '表にある種類',
+    files: { '.npmrc': '', ...exceptions({ '.npmrc': 'x' }) },
+    want: ['".npmrc" は、もう当てはまらない'],
+  },
+  {
+    name: '表にない種類の指摘に、書く対象が出る',
+    files: { 'dir/a.rb': '' },
+    want: ['.github/repo-check.json に "dir/a.rb": "理由" を足します'],
   },
 ])
 

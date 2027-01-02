@@ -21,20 +21,26 @@ JavaScript の混入と、lint・formatter の入れ忘れを CI で検出しま
 | ワークフロー | `actionlint`                                       |
 
 - `gofmt` は、`.golangci.yml` の `formatters` で有効にして golangci-lint から動かしてもかまいません。
-- 表にない種類のファイルも落とします。[languages.ts](../tools/repo-check/languages.ts) に、必要な道具か、検査しないことを足してください。
+- 表にない種類のファイルも落とします。[languages.ts](../tools/repo-check/languages.ts) に、必要な道具か、検査しないことを足してください。表に足しても、新しいタグに上げるまでは各リポジトリで通りません。待てないときは、[例外](#例外の書き方) にします。
 - HTML・CSS・SQL は、まだどのリポジトリにも lint がないので検査しません。
 - `tools/spell.sh` と `tools/prose.sh` は、このリポジトリで検査しているので、シェルの有無の判定から除きます。
 
 ## 例外の書き方
 
-`.github/repo-check.json` に、対象と理由を書きます。対象は、JavaScript ならファイルのパス、道具なら `道具@ci` か `道具@hook` です。指摘にも、書く対象が出ます。
+`.github/repo-check.json` に、対象と理由を書きます。対象は次のとおりです。指摘にも、書く対象が出ます。
+
+- JavaScript と、表にない種類のファイル: ファイルのパス
+- 道具: `道具@ci` か `道具@hook`
 
 ```json
 {
   "static/app.js": "ブラウザがそのまま読む",
+  "config/app.ini": "設定ファイルで、プログラムではない",
   "shellcheck@hook": "時間がかかるので CI だけで検査する"
 }
 ```
+
+表にない種類のファイルの例外は、その種類を表に足したタグに上げると当てはまらなくなります。タグを上げる PR で、例外も消してください。
 
 ## 限界
 
