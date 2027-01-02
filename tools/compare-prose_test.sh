@@ -171,6 +171,16 @@ if [ "$status" -ne 0 ] || [[ $stdout != $'== ok\n2 ファイルを検査し、�
 	report 'CDPATH に同じ名前のリポジトリがある' 0 "$status: $stdout$n$stderr"
 fi
 
+# 別の clone の main は、変更後と同じ検査を持つ
+count=$((count + 1))
+git clone -q "$root" "$work/clone"
+echo after >"$work/clone/tools/_textlint/side"
+git -C "$work/clone" commit -q -a -m after
+run GIT_DIR="$work/clone/.git" -- main ok
+if [ "$status" -ne 0 ] || [[ $stdout != $'== ok\n2 ファイルを検査し、増えた指摘 1 件'* ]]; then
+	report '別の clone を指す GIT_DIR を受け継ぐ' 0 "$status: $stdout$n$stderr"
+fi
+
 # usage <名前> <標準エラー出力に含む文字列> [<引数>...]
 usage() {
 	local name=$1 want=$2

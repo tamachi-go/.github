@@ -8,6 +8,8 @@
 set -eu -o pipefail
 # UTF-8 のロケールでは、不正なバイトを含む行で sed や awk が失敗することがある。awk の length をバイト数にするためでもある
 export LC_ALL=C
+# 受け継いだ GIT_DIR などがあると、比べる元を別のリポジトリから取り出すため外す (linked worktree のフックの中では GIT_DIR が渡される)
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR
 
 if [ "$#" -lt 2 ]; then
 	echo "Usage: tools/compare-prose.sh <base> <リポジトリのパス>..." >&2
