@@ -16,8 +16,17 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
 import type { TxtNodeRange } from '@textlint/ast-node-types'
-import { type ChangedRange, changedRanges, type LineRange, lineRange, touches } from './lines.ts'
+import {
+  addedFindings,
+  type ChangedRange,
+  changedRanges,
+  type LineRange,
+  lineRange,
+  normalize,
+  touches,
+} from './lines.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const work = mkdtempSync(join(tmpdir(), 'prose-'))
@@ -69,7 +78,7 @@ function prose(cwd: string, args: string[] = [], extra: NodeJS.ProcessEnv = {}, 
   const found = [...stdout.matchAll(/^(.+):([\d-]+): .*\((\S+)\)$/gm)].map(
     ([, path, lines, rule]) => `${path}:${lines} ${rule}`,
   )
-  return { status, found, stderr }
+  return { status, found, stdout, stderr }
 }
 
 test('変わった行の範囲', async t => {
@@ -149,6 +158,95 @@ test('文字の範囲がかかる行', async t => {
   }
 })
 
+test('比べるときの文', async t => {
+  const cases: { name: string; text: string; want: string }[] = [
+    { name: '空', text: '', want: '' },
+    { name: '空白と改行だけ', text: ' \n\t\n', want: '' },
+    { name: '前後の空白と改行', text: '\n あ い \n', want: 'あ い' },
+    { name: '改行のない空白は残す', text: 'あ  い', want: 'あ  い' },
+    { name: '字下げと行末の空白', text: 'あ  \n\t　い', want: 'あ\nい' },
+    { name: '空行', text: 'あ\n \n\nい', want: 'あ\nい' },
+    { name: 'CRLF', text: 'あ\r\n\r\nい', want: 'あ\nい' },
+    { name: 'LF 以外の改行は残す', text: 'あ\r\u2028\u2029い', want: 'あ\r\u2028\u2029い' },
+  ]
+  for (const { name, text, want } of cases)
+    await t.test(name, () => assert.equal(normalize(text), want))
+  // 同期の処理は node:test の timeout では止まらないので、vm の timeout で打ち切る
+  await t.test('長い空白でも時間が長さの 2 乗にならない', () => {
+    const text = `あ${' '.repeat(500_000)}い`
+    const result = runInNewContext('normalize(text)', { normalize, text }, { timeout: 10_000 })
+    assert.ok(result === text)
+  })
+})
+
+test('変更前にない指摘', async t => {
+  // 指摘は「文 位置」で書き、1 行に 1 つずつ並べる。want は出す指摘の行番号
+  const cases: {
+    name: string
+    before: string[]
+    after: string[]
+    changed: number[]
+    want: number[]
+  }[] = [
+    { name: '変更前にない', before: [], after: ['x 0'], changed: [1], want: [1] },
+    { name: '変えていない行', before: [], after: ['x 0'], changed: [], want: [] },
+    { name: 'そのまま残る', before: ['x 0'], after: ['x 0'], changed: [1], want: [] },
+    { name: '別の文', before: ['x 0'], after: ['y 0'], changed: [1], want: [1] },
+    {
+      name: '一部が同じ文',
+      before: ['xy 0'],
+      after: ['x 0', 'xyz 0'],
+      changed: [1, 2],
+      want: [1, 2],
+    },
+    {
+      name: '同じ文の別の位置',
+      before: ['x 1'],
+      after: ['x 0', 'x 1'],
+      changed: [1, 2],
+      want: [1],
+    },
+    { name: '前に写す', before: ['x 0'], after: ['x 0', 'x 0'], changed: [1], want: [1] },
+    { name: '後ろに写す', before: ['x 0'], after: ['x 0', 'x 0'], changed: [2], want: [2] },
+    {
+      name: '2 つを 3 つに',
+      before: ['x 0', 'x 0'],
+      after: ['x 0', 'x 0', 'x 0'],
+      changed: [1],
+      want: [1],
+    },
+    {
+      name: '2 つのうち 1 つの行を変える',
+      before: ['x 0', 'x 0'],
+      after: ['x 0', 'x 0'],
+      changed: [1],
+      want: [],
+    },
+    { name: '2 つを 1 つに', before: ['x 0', 'x 0'], after: ['x 0'], changed: [1], want: [] },
+    { name: '並べ替え', before: ['x 0', 'y 0'], after: ['y 0', 'x 0'], changed: [1, 2], want: [] },
+  ]
+  const parse = (findings: string[], ruleId = 'prh') =>
+    findings.map((finding, i) => {
+      const [text = '', offset] = finding.split(' ')
+      return {
+        ruleId,
+        offset: Number(offset),
+        sentence: { text, lines: { first: i + 1, last: i + 1 } },
+      }
+    })
+  const added = (...args: Parameters<typeof addedFindings>) =>
+    addedFindings(...args).map(({ sentence }) => sentence.lines.first)
+  for (const { name, before, after, changed, want } of cases) {
+    await t.test(name, () => {
+      const ranges = changed.map(line => ({ first: line, last: line }))
+      assert.deepEqual(added(parse(after), parse(before), ranges), want)
+    })
+  }
+  await t.test('同じ文の別のルール', () =>
+    assert.deepEqual(added(parse(['x 0']), parse(['x 0'], length), [{ first: 1, last: 1 }]), [1]),
+  )
+})
+
 const a = (length: number) => 'あ'.repeat(length)
 const over = `${a(101)}\n`
 const length = 'sentence-length'
@@ -170,13 +268,44 @@ const textCases: { text: string; want: string[] }[] = [
   { text: `短い<br>\n${a(101)}<br>\n短い`, want: [`2 ${length}`] },
   { text: `${a(60)}\n${a(60)}`, want: [`1-2 ${length}`] },
   { text: `${a(60)}[${a(30)}](https://example.com/${'x'.repeat(100)})`, want: [] },
-  { text: `${a(90)}[${a(11)}](https://example.com)`, want: [`1 ${length}`] },
+  { text: `${a(90)}[${a(9)}](https://example.com)`, want: [] },
+  { text: `${a(90)}[${a(10)}](https://example.com)`, want: [`1 ${length}`] },
   { text: `${a(60)} https://example.com/${'x'.repeat(100)} ${a(30)}`, want: [] },
   { text: `${a(60)} https://example.com/${a(60)}`, want: [`1 ${length}`] },
   { text: 'word '.repeat(40), want: [] },
   { text: `| 表 |\n| --- |\n| ${a(101)} |`, want: [] },
   { text: `> ${a(101)}`, want: [] },
-  { text: '`'.concat('x'.repeat(100), '`だ'), want: [`1 ${length}`] },
+  // インラインコードと URL は 1 字と数える
+  ...[
+    '`x`',
+    `\`${'x'.repeat(200)}\``,
+    `\`https://example.com/${'x'.repeat(100)}\``,
+    `https://example.com/${'x'.repeat(100)}`,
+    `<http://example.com/${'x'.repeat(100)}>`,
+    `**\`${'x'.repeat(100)}\`**`,
+    `*${'`xx`'}*`,
+    `~~**${'`xx`'}**~~`,
+  ].flatMap(one => [
+    { text: `${a(98)} ${one}`, want: [] },
+    { text: `${a(96)} ${one} あ`, want: [] },
+    { text: `${a(99)} ${one}`, want: [`1 ${length}`] },
+  ]),
+  // リンクは文字の数に、URL の 1 字を足す
+  ...[
+    `[あい](https://example.com/${'x'.repeat(100)})`,
+    '[あい](x.md "題")',
+    `**[あい](${'x'.repeat(100)}.md)**`,
+    `[あ${'`xxx`'}](x.md)`,
+    '[**`xxx`**.](x.md)',
+    '[あhttps://example.com](https://example.com)',
+  ].flatMap(link => [
+    { text: `${a(95)} ${link}`, want: [] },
+    { text: `${a(96)} ${link}`, want: [] },
+    { text: `${a(97)} ${link}`, want: [`1 ${length}`] },
+  ]),
+  // 参照形式のリンクは文に URL を書かないので、文字だけを数える
+  { text: `${a(97)}[あい${'`xxx`'}][x]\n\n[x]: https://example.com`, want: [] },
+  { text: `${a(98)}[あい${'`xxx`'}][x]\n\n[x]: https://example.com`, want: [`1 ${length}`] },
   // 原文の字下げ・絵文字・文字参照・太字などで、行がずれない
   ...[
     (x: string) => `- 一。\n  二。\n  三。\n  ${x}`,
@@ -388,9 +517,111 @@ test('文章ごとの指摘', async t => {
   })
 })
 
+test('指摘の表示', async t => {
+  const cases: { name: string; path?: string; text: string; want: string[] }[] = [
+    {
+      name: '長さ',
+      text: `短い。いろは${a(98)}`,
+      want: [
+        `a.md:1: 101 字の文です。文を分けるか箇条書きにして、100 字以内にしてください 「いろは${a(17)}…」 (sentence-length)`,
+      ],
+    },
+    {
+      name: '同じ行の長い文が 2 つ',
+      text: `い${a(100)}。う${a(100)}。`,
+      want: ['い', 'う'].map(
+        head =>
+          `a.md:1: 102 字の文です。文を分けるか箇条書きにして、100 字以内にしてください 「${head}${a(19)}…」 (sentence-length)`,
+      ),
+    },
+    {
+      name: '先頭で改行する長い文',
+      text: `- いろは\n  ${a(97)}`,
+      want: [
+        `a.md:1-2: 103 字の文です。文を分けるか箇条書きにして、100 字以内にしてください 「いろは\\n  ${a(14)}…」 (sentence-length)`,
+      ],
+    },
+    {
+      name: '20 字目が絵文字の長い文',
+      text: `${a(19)}😀${a(90)}`,
+      want: [
+        `a.md:1: 111 字の文です。文を分けるか箇条書きにして、100 字以内にしてください 「${a(19)}😀…」 (sentence-length)`,
+      ],
+    },
+    {
+      name: '活用の途中で一致し、前後が 10 字',
+      text: '手元でコマンドを何度も流して確かめてから次に進',
+      want: [
+        'a.md:1: 流し => 実行する 「…元でコマンドを何度も【流し】て確かめてから次に進」 (prh)',
+      ],
+    },
+    {
+      name: '前が 10 字、後ろが 11 字',
+      text: '元でコマンドを何度も流して確かめてから次に進む',
+      want: [
+        'a.md:1: 流し => 実行する 「元でコマンドを何度も【流し】て確かめてから次に進…」 (prh)',
+      ],
+    },
+    {
+      name: '同じ行の同じ語が 2 つ',
+      text: '版を上げる。版を下げる。',
+      want: [
+        'a.md:1: 版 => バージョン 「【版】を上げる。版を下げる…」 (prh)',
+        'a.md:1: 版 => バージョン 「版を上げる。【版】を下げる。」 (prh)',
+      ],
+    },
+    {
+      name: '行の先頭で一致する折り返した文',
+      text: '- 一。\n  新しい\n  版\n  を使う。\n  三。',
+      want: ['a.md:3: 版 => バージョン 「新しい\\n  【版】\\n  を使う。」 (prh)'],
+    },
+    {
+      name: '印の付く段落の先頭と、インラインコードの直後',
+      text: '版を `x`版を\n\n`make`を流す `x`',
+      want: [
+        'a.md:1: 版 => バージョン 「【版】を `x`版を」 (prh)',
+        'a.md:3: 流す => 実行する 「`make`を【流す】 `x`」 (prh)',
+      ],
+    },
+    {
+      name: '行の字下げは表示しない',
+      text: '- 一\n  - 版を使う',
+      want: ['a.md:2: 版 => バージョン 「- 【版】を使う」 (prh)'],
+    },
+    {
+      name: '絵文字を途中で切らない',
+      text: `${'😀'.repeat(11)}版を${'😀'.repeat(11)}`.replace('版', 'の版'),
+      want: [`a.md:1: 版 => バージョン 「…${'😀'.repeat(9)}の【版】を${'😀'.repeat(9)}…」 (prh)`],
+    },
+    {
+      name: '文中の制御文字',
+      text: '\u001b[31mこの版を\t\u007f\u0085\u202e上\u2028げる\r\n',
+      want: [
+        'a.md:1: 版 => バージョン 「\\u{1b}[31mこの【版】を\\t\\u{7f}\\u{85}\\u{202e}上\\u{2028}げる」 (prh)',
+      ],
+    },
+    {
+      name: 'ファイル名の制御文字',
+      path: '改\n行\u001b.md',
+      text: '版を使う',
+      want: ['改\\n行\\u{1b}.md:1: 版 => バージョン 「【版】を使う」 (prh)'],
+    },
+  ]
+  for (const { name, path = 'a.md', text, want } of cases) {
+    await t.test(name, () => {
+      const repo = newRepo()
+      repo.write(path, text)
+      repo.git('add', '-A')
+      const { stdout, stderr } = prose(repo.root, ['--all'])
+      assert.deepEqual(stdout.split('\n').slice(0, -3), want, stderr)
+    })
+  }
+})
+
 type ModeCase = {
   name: string
-  base?: Record<string, string>
+  base?: Record<string, string | Buffer>
+  prepare?: (repo: Repo) => void
   config?: Record<string, string>
   change: (repo: Repo) => void
   want: string[]
@@ -465,6 +696,166 @@ const modeCases: ModeCase[] = [
     change: r => r.write('a.md', '変えた。\nテストを流す。\n変えた<br>\nテストを流す\n'),
     want: [],
   },
+  ...[
+    { name: '文を足す', after: `${a(101)}。テストを流す。短い。足した。`, want: [] },
+    { name: '間に文を足す', after: `${a(101)}。足した。テストを流す。短い。`, want: [] },
+    { name: '文を消す', after: `${a(101)}。テストを流す。`, want: [] },
+    { name: '文を入れ替える', after: `短い。テストを流す。${a(101)}。`, want: [] },
+    { name: '段落をリストにする', after: `- ${a(101)}。\n- テストを流す。短い。`, want: [] },
+    {
+      name: '長い文を変える',
+      after: `${a(102)}。テストを流す。短い。`,
+      want: [`a.md:1 ${length}`],
+    },
+    {
+      name: '言い換えのある文を変える',
+      after: `${a(101)}。またテストを流す。短い。`,
+      want: ['a.md:1 prh'],
+    },
+    {
+      name: '同じ行に文を写す',
+      after: `${a(101)}。テストを流す。短い。テストを流す。`,
+      want: ['a.md:1 prh'],
+    },
+    {
+      name: '前の段落に文を写す',
+      after: `テストを流す。\n\n${a(101)}。テストを流す。短い。`,
+      want: ['a.md:1 prh'],
+    },
+  ].map(({ name, after, want }) => ({
+    name: `長い行で${name}`,
+    base: { 'a.md': `${a(101)}。テストを流す。短い。\n` },
+    change: (r: Repo) => r.write('a.md', `${after}\n`),
+    want,
+  })),
+  // 変更前に同じ文があっても、指摘がなかったなら出す
+  ...[
+    {
+      name: '引用を本文に移す',
+      before: '> 手元でコマンドを流す。\n',
+      after: '手元でコマンドを流す。\n',
+      want: ['a.md:1 prh'],
+    },
+    {
+      name: '表のセルを本文に移す',
+      before: `| 表 |\n| --- |\n| ${a(130)} |\n`,
+      after: `${a(130)}\n`,
+      want: [`a.md:1 ${length}`],
+    },
+    {
+      name: '見出しを本文に移す',
+      before: `# ${a(120)}\n`,
+      after: `${a(120)}\n`,
+      want: [`a.md:1 ${length}`],
+    },
+    {
+      name: '表のセルの、言い換えのある長い文を本文に移す',
+      before: `| 表 |\n| --- |\n| 版を${a(120)} |\n`,
+      after: `版を${a(120)}\n`,
+      want: [`a.md:1 ${length}`],
+    },
+    {
+      name: '前の文を変えて、辞書に一致するようにする',
+      before: '終わった！版を上げる。\n',
+      after: '終わった。版を上げる。\n',
+      want: ['a.md:1 prh'],
+    },
+    {
+      name: '前の文を変えて、2 つある語の両方が辞書に一致するようにする',
+      before: '終わった！版を上げ、\n版を下げる。\n',
+      after: '終わった。版を上げ、\n版を下げる。\n',
+      want: ['a.md:1 prh'],
+    },
+    {
+      name: '指摘のある文を残し、同じ文の引用を本文に移す',
+      before: 'テストを流す。\n\n> テストを流す。\n',
+      after: 'テストを流す。\n\nテストを流す。\n',
+      want: ['a.md:3 prh'],
+    },
+  ].map(({ name, before, after, want }) => ({
+    name,
+    base: { 'a.md': before },
+    change: (r: Repo) => r.write('a.md', after),
+    want,
+  })),
+  // 1 つの文に、長さの指摘と同じ語の指摘 2 つがある
+  ...[
+    { name: '残して文を足す', after: (x: string) => `${x}足した。`, want: [] },
+    {
+      name: '写す',
+      after: (x: string) => `${x}\n${x}`,
+      want: [`a.md:2 ${length}`, 'a.md:2 prh', 'a.md:2 prh'],
+    },
+    {
+      name: '変える',
+      after: (x: string) => `また${x}`,
+      want: [`a.md:1 ${length}`, 'a.md:1 prh', 'a.md:1 prh'],
+    },
+  ].map(({ name, after, want }) => {
+    const sentence = `版を上げ、版を下げる${a(100)}。`
+    return {
+      name: `指摘が 3 つある文を${name}`,
+      base: { 'a.md': `${sentence}\n` },
+      change: (r: Repo) => r.write('a.md', `${after(sentence)}\n`),
+      want,
+    }
+  }),
+  {
+    name: '折り返した文の改行を CRLF に変える',
+    base: { 'a.md': `${a(60)}\n${a(60)}\n\n手元で\nテストを流す\n` },
+    change: r => r.write('a.md', `${a(60)}\r\n${a(60)}\r\n\r\n手元で\r\nテストを流す\r\n`),
+    want: [],
+  },
+  {
+    name: '文の後ろに空白と <br> を足す',
+    base: { 'a.md': '版を上げる\n' },
+    change: r => r.write('a.md', '版を上げる <br>\n足した\n'),
+    want: [],
+  },
+  {
+    name: 'リストの階層だけを変える',
+    base: { 'a.md': `- 短い\n- ${a(60)}\n  ${a(60)}\n- 手元で\n  テストを流す\n` },
+    change: r =>
+      r.write('a.md', `- 短い\n  - ${a(60)}\n    ${a(60)}\n  - 手元で\n    テストを流す\n`),
+    want: [],
+  },
+  {
+    name: '表の別のセルと別の文を変える',
+    base: { 'a.md': '| 表 | 列 |\n| --- | --- |\n| 短い | 短い。版を上げる<br>短い |\n' },
+    change: r =>
+      r.write(
+        'a.md',
+        '| 表 | 列 |\n| --- | --- |\n| 版を変える | 変えた。版を上げる<br>変えた |\n',
+      ),
+    want: ['a.md:3 prh'],
+  },
+  {
+    name: '表のセルの文を変える',
+    base: { 'a.md': '| 表 |\n| --- |\n| 版を上げる |\n' },
+    change: r => r.write('a.md', '| 表 |\n| --- |\n| 版を変える |\n'),
+    want: ['a.md:3 prh'],
+  },
+  {
+    name: '見出しの別の文を変える',
+    base: { 'a.md': '# 短い。版を上げる\n' },
+    change: r => r.write('a.md', '# 変えた。版を上げる\n'),
+    want: [],
+  },
+  {
+    name: '変更前が UTF-8 ではない',
+    base: { 'a.md': Buffer.from(over, 'utf16le') },
+    change: r => r.write('a.md', over),
+    want: [`a.md:1 ${length}`],
+  },
+  {
+    name: 'シンボリックリンクを通常のファイルにする',
+    prepare: r => symlinkSync('テストを流す', join(r.root, 'a.md')),
+    change(r) {
+      rmSync(join(r.root, 'a.md'))
+      r.write('a.md', 'テストを流す')
+    },
+    want: ['a.md:1 prh'],
+  },
   {
     name: '行の削除で文がつながる',
     base: { 'a.md': `${a(60)}\n\n${a(60)}\n` },
@@ -496,6 +887,36 @@ const modeCases: ModeCase[] = [
       r.write('b c.md', `${`${over}\n`.repeat(5)}テストを流す\n`)
     },
     want: ['b c.md:11 prh'],
+  },
+  {
+    name: '改名して、指摘のある行に文を足す',
+    base: { 'a.md': `${'短い\n\n'.repeat(9)}テストを流す。\n` },
+    change(r) {
+      rmSync(join(r.root, 'a.md'))
+      r.write('b.md', `${'短い\n\n'.repeat(9)}テストを流す。足した。\n`)
+    },
+    want: [],
+  },
+  {
+    name: '改名だけで Markdown にする',
+    base: { 'a.txt': `${over}テストを流す` },
+    change: r => renameSync(join(r.root, 'a.txt'), join(r.root, 'a.md')),
+    want: [`a.md:1-2 ${length}`, 'a.md:2 prh'],
+  },
+  {
+    name: '改名して Markdown にし、文を足す',
+    base: { 'a.markdown': `${over}\n`.repeat(5) },
+    change(r) {
+      rmSync(join(r.root, 'a.markdown'))
+      r.write('a.md', `${`${over}\n`.repeat(5)}テストを流す\n`)
+    },
+    want: [1, 3, 5, 7, 9].map(line => `a.md:${line} ${length}`).concat('a.md:11 prh'),
+  },
+  {
+    name: '改名して Markdown でなくする',
+    base: { 'a.md': over },
+    change: r => renameSync(join(r.root, 'a.md'), join(r.root, 'a.txt')),
+    want: [],
   },
   { name: '削除', base: { 'a.md': over }, change: r => rmSync(join(r.root, 'a.md')), want: [] },
   { name: 'Markdown ではない', change: r => r.write('a.txt', over), want: [] },
@@ -541,10 +962,11 @@ const modes: { title: string; args: string[]; finish: (repo: Repo) => void; case
 
 for (const { title, args, finish, cases } of modes) {
   test(`変更した行 (${title})`, async t => {
-    for (const { name, base = {}, config = {}, change, want } of cases) {
+    for (const { name, base = {}, prepare, config = {}, change, want } of cases) {
       await t.test(name, () => {
         const repo = newRepo()
         for (const [path, text] of Object.entries(base)) repo.write(path, text)
+        prepare?.(repo)
         repo.commit()
         repo.git('switch', '-q', '-c', 'work')
         for (const [key, value] of Object.entries(config)) repo.git('config', key, value)
@@ -590,6 +1012,22 @@ test('検査する内容とコミットの選び方', async t => {
     repo.commit()
     assert.deepEqual(prose(repo.root, [], { PROSE_BASE: 'first' }).found, [`b.md:1 ${length}`])
   })
+  for (const { title, args, want } of [
+    { title: '引数なしでは基準のコミット', args: [], want: ['a.md:1 prh'] },
+    { title: '--staged では HEAD', args: ['--staged'], want: [] },
+  ]) {
+    await t.test(`変更前からあるかは、${title}と比べる`, () => {
+      const repo = newRepo()
+      repo.write('a.md', '短い。\n')
+      repo.commit()
+      repo.git('switch', '-q', '-c', 'work')
+      repo.write('a.md', 'テストを流す。\n')
+      repo.commit()
+      repo.write('a.md', 'テストを流す。短い。\n')
+      repo.git('add', '-A')
+      assert.deepEqual(prose(repo.root, args).found, want)
+    })
+  }
   await t.test('サブディレクトリからでもリポジトリ全体を見る', () => {
     const repo = newRepo()
     repo.write('a.md', over)
@@ -677,6 +1115,33 @@ const errorCases: ErrorCase[] = [
     args: ['--staged'],
     want: /衝突が残っている/,
   },
+  ...[[], ['--staged']].map(args => ({
+    name: `変更前の内容を読めない (${args[0] ?? '引数なし'})`,
+    setup(r: Repo) {
+      r.write('a.md', over)
+      r.commit()
+      r.write('a.md', `${over}テストを流す\n`)
+      r.git('add', '-A')
+      // オブジェクトを消すと、先に実行する git diff も失敗する。変更前の内容を読む git cat-file だけを失敗させる
+      const real = execFileSync('sh', ['-c', 'command -v git'], { env, encoding: 'utf8' }).trim()
+      const bin = join(r.root, '.git/bin')
+      mkdirSync(bin)
+      writeFileSync(
+        join(bin, 'git'),
+        `#!/bin/sh
+case "$1 $3" in
+"cat-file :0:"*) ;;
+"cat-file "*) echo "変更前の内容を読む git cat-file の失敗" >&2; exit 1 ;;
+esac
+exec '${real}' "$@"
+`,
+        { mode: 0o755 },
+      )
+      return { env: { PATH: `${bin}:${env.PATH}` } }
+    },
+    args,
+    want: /変更前の内容を読む git cat-file の失敗/,
+  })),
   { name: '知らない引数', setup: r => r.commit(), args: ['--al'], want: /--staged か --all/ },
   {
     name: '引数が 2 つ',
@@ -699,6 +1164,15 @@ const errorCases: ErrorCase[] = [
       want: /UTF-8 のテキストとして読めない.*a\.md/,
     })),
   ),
+  {
+    name: 'UTF-8 ではないファイルの名前に制御文字がある',
+    setup(r) {
+      r.write('改\n行\u001b.md', Buffer.from([0x82, 0xa0, 0x0a]))
+      r.git('add', '-A')
+    },
+    args: ['--all'],
+    want: /^prose: UTF-8 のテキストとして.*: 改\\n行\\u\{1b\}\.md$/m,
+  },
   {
     name: 'textlint が壊れている',
     setup(r) {

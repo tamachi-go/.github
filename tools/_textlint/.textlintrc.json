@@ -3,7 +3,7 @@
     "sentence-length": {
       "max": 100,
       "skipUrlStringLink": false,
-      "skipPatterns": ["/https?:\\/\\/[!-~]+/g"]
+      "skipPatterns": ["/(?<=(?=https?:\\/\\/)h)[!-~]+/g"]
     },
     "prh": {
       "rulePaths": ["prh.yml"]

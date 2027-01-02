@@ -7,13 +7,15 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { type ChangedRange, changedRanges, touches } from './lines.ts'
-import { createProseLinter, type ProseLinter } from './lint.ts'
+import { addedFindings, type ChangedRange, changedRanges, touches } from './lines.ts'
+import { createProseLinter, type Finding, type ProseLinter } from './lint.ts'
 
 class ProseError extends Error {}
 
-// ranges がなければファイル全体を検査する
-type Target = { path: string; read: () => Buffer; ranges?: ChangedRange[] }
+// 変更前に通常のファイルがなければ、readBefore は undefined
+type Changes = { ranges: ChangedRange[]; readBefore: (() => Buffer) | undefined }
+// changes がなければファイル全体を検査する
+type Target = { path: string; read: () => Buffer; changes?: Changes }
 
 function git(...args: string[]): Buffer {
   return execFileSync('git', args, { maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] })
@@ -85,21 +87,22 @@ const isRegular = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.
 const readWorktree = (path: string) => readFileSync(path)
 
 // BOM は decode が除く。UTF-16 の文字は UTF-8 としても読めることがあるので、改行などに含まれる NUL でも見分ける
-function decode(bytes: Buffer, path: string): string {
+function decode(bytes: Buffer): string | undefined {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    if (!text.includes('\0')) return text
-  } catch {}
-  throw new ProseError(`UTF-8 のテキストとして読めないので検査できません: ${path}`)
+    return text.includes('\0') ? undefined : text
+  } catch {
+    return undefined
+  }
 }
 
 // 利用者の diff.* の設定で出力が変わらないよう、結果に響くものは引数で決める
 function changedFiles(target: string[], read: (path: string) => Buffer): Target[] {
   const options = ['--no-ext-diff', '--no-textconv', '--no-color', '--find-renames']
-  const fields = splitNul(git('diff', ...options, '--raw', '-z', ...target))
+  const fields = splitNul(git('diff', ...options, '--raw', '--no-abbrev', '-z', ...target))
   const files: Target[] = []
   for (let entry = fields.shift(); entry !== undefined; entry = fields.shift()) {
-    const [, mode = '', , , status = ''] = entry.split(' ')
+    const [modeBefore = '', mode = '', blobBefore = '', , status = ''] = entry.split(' ')
     const paths = fields.splice(0, /^[RC]/.test(status) ? 2 : 1)
     const path = paths.at(-1)
     if (!mode || !status || path === undefined)
@@ -108,6 +111,11 @@ function changedFiles(target: string[], read: (path: string) => Buffer): Target[
     if (status === 'U') throw new ProseError(`マージの衝突が残っているので検査できません: ${path}`)
     // 削除とシンボリックリンクなどを除く
     if (!mode.startsWith('100')) continue
+    // Markdown でなかったファイルは検査していないので、改名元を変更前とみなさない
+    if (!paths.every(isMarkdown)) {
+      files.push({ path, read: () => read(path) })
+      continue
+    }
     const patch = git(
       'diff',
       ...options,
@@ -118,7 +126,14 @@ function changedFiles(target: string[], read: (path: string) => Buffer): Target[
       '--',
       ...paths,
     )
-    files.push({ path, read: () => read(path), ranges: changedRanges(patch.toString()) })
+    const readBefore = modeBefore.startsWith(':100')
+      ? () => git('cat-file', 'blob', blobBefore)
+      : undefined
+    files.push({
+      path,
+      read: () => read(path),
+      changes: { ranges: changedRanges(patch.toString()), readBefore },
+    })
   }
   return files
 }
@@ -142,6 +157,30 @@ function filesToCheck(mode: string | undefined): Target[] {
   }
 }
 
+const shortEscapes: Partial<Record<string, string>> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' }
+
+// 改行で指摘の行が割れたり、ESC や文字の向きを変える文字で端末の表示が変わったりしないようにする
+function escapeControls(text: string): string {
+  return text.replace(
+    /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu,
+    char => shortEscapes[char] ?? `\\u{${char.codePointAt(0)?.toString(16)}}`,
+  )
+}
+
+async function check({ path, read, changes }: Target, lint: ProseLinter): Promise<Finding[]> {
+  const text = decode(read())
+  if (text === undefined)
+    throw new ProseError(`UTF-8 のテキストとして読めないので検査できません: ${path}`)
+  const findings = await lint(text)
+  if (!changes) return findings
+  const touched = findings.filter(({ sentence }) => touches(sentence.lines, changes.ranges))
+  if (touched.length === 0 || !changes.readBefore) return touched
+  // 文字コードを UTF-8 に直す変更もあるので、変更前が UTF-8 でなくてもエラーにせず、変わった行の指摘をすべて出す
+  const before = decode(changes.readBefore())
+  if (before === undefined) return touched
+  return addedFindings(findings, await lint(before), changes.ranges)
+}
+
 async function main([modulesDir, ...args]: string[]): Promise<number> {
   if (modulesDir === undefined)
     throw new ProseError('node_modules のあるディレクトリを指定してください')
@@ -150,18 +189,16 @@ async function main([modulesDir, ...args]: string[]): Promise<number> {
     throw new ProseError(`引数は --staged か --all のどちらか 1 つです: ${args.join(' ')}`)
   }
   enterRepository(mode === '--staged')
-  const files = filesToCheck(mode).filter(({ ranges }) => ranges === undefined || ranges.length > 0)
+  const files = filesToCheck(mode).filter(({ changes }) => changes?.ranges.length !== 0)
   let lint: ProseLinter | undefined
   let count = 0
-  for (const { path, read, ranges } of files) {
+  for (const file of files) {
     lint ??= createProseLinter(modulesDir)
-    const text = decode(read(), path)
-    for (const finding of await lint(text)) {
-      if (ranges && !touches(finding.scope, ranges)) continue
+    for (const finding of await check(file, lint)) {
       count++
       const lines =
         finding.first === finding.last ? finding.first : `${finding.first}-${finding.last}`
-      console.log(`${path}:${lines}: ${finding.message.replaceAll('\n', ' ')} (${finding.ruleId})`)
+      console.log(escapeControls(`${file.path}:${lines}: ${finding.message} (${finding.ruleId})`))
     }
   }
   console.log(`prose: ${files.length} ファイルを検査し、指摘は ${count} 件です`)
@@ -175,6 +212,6 @@ async function main([modulesDir, ...args]: string[]): Promise<number> {
 try {
   process.exitCode = await main(process.argv.slice(2))
 } catch (error) {
-  console.error(error instanceof ProseError ? `prose: ${error.message}` : error)
+  console.error(error instanceof ProseError ? `prose: ${escapeControls(error.message)}` : error)
   process.exitCode = 2
 }
