@@ -74,4 +74,4 @@ jobs:
         with:
           version: 2026.12.14
       - if: steps.changes.outputs.relevant == 'true'
-        run: node --test tools/_textlint/prose_test.mjs
+        run: node --test tools/_textlint/prose_test.ts

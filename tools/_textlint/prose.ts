@@ -1,4 +1,4 @@
-// Usage: node prose.mjs <node_modules のあるディレクトリ> [--staged | --all]
+// Usage: node prose.ts <node_modules のあるディレクトリ> [--staged | --all]
 //
 // 今いるリポジトリの Markdown を textlint で検査する。run.sh が呼ぶ
 // 終了コードは、指摘があれば 1、検査できなければ 2
@@ -6,8 +6,8 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { changedRanges, touches } from './lines.mjs';
-import { createProseLinter } from './lint.mjs';
+import { changedRanges, touches } from './lines.ts';
+import { createProseLinter } from './lint.ts';
 
 class ProseError extends Error {}
 

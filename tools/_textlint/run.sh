@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: run.sh [--staged | --all]
 #
-# 今いるディレクトリのリポジトリの Markdown を、このディレクトリの package-lock.json で固定した textlint で検査する (検査の中身は prose.mjs)
+# 今いるディレクトリのリポジトリの Markdown を、このディレクトリの package-lock.json で固定した textlint で検査する (検査の中身は prose.ts)
 # textlint は PROSE_CACHE_DIR (既定は ${XDG_CACHE_HOME:-$HOME/.cache}/tamachi-go/textlint) の deps/ に入れ、リポジトリ・worktree の間で共有する
 #   cspell のキャッシュと分けるのは、各リポジトリで動く古い版の clean.sh に消させないため
 # 置き方と、同時に実行しても壊れない理由は ../_cspell/run.sh と同じ。掃除にも ../_cspell/clean.sh を使う
@@ -44,4 +44,4 @@ touch -h "$deps" 2>/dev/null || :
 
 SPELL_CACHE_DIR=$cache bash "$here/../_cspell/clean.sh" >/dev/null 2>&1 || :
 
-exec node "$here/prose.mjs" "$deps" "$@"
+exec node "$here/prose.ts" "$deps" "$@"

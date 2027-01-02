@@ -1,4 +1,4 @@
-// Usage: node --test tools/_textlint/prose_test.mjs
+// Usage: node --test tools/_textlint/prose_test.ts
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { changedRanges, lineRange, touches } from './lines.mjs';
+import { changedRanges, lineRange, touches } from './lines.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const work = mkdtempSync(join(tmpdir(), 'prose-'));

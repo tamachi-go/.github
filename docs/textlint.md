@@ -38,8 +38,8 @@ mise run prose -- --all     # 追跡しているファイル全体
 ## 辞書の足し方
 
 1. `tools/_textlint/prh.yml` の `rules` に、言い換え先 (`expected`) と正規表現 (`pattern`) を足します。
-2. `tools/_textlint/prose_test.mjs` の `textCases` に、指摘する例と指摘しない例を足します。
-3. `mise exec -- node --test tools/_textlint/prose_test.mjs` を実行します。
+2. `tools/_textlint/prose_test.ts` の `textCases` に、指摘する例と指摘しない例を足します。
+3. `mise exec -- node --test tools/_textlint/prose_test.ts` を実行します。
 4. `mise run prose -- --all` で、既存の文への誤検知がないかを見ます。
 
 前後の言葉から意味が決まる形だけを足してください。たとえば「流す」は、コマンドやテストが目的語のときだけ指摘します。言い換え先は基本形で書き、活用した形にも同じものを案内します。
