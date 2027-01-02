@@ -28,3 +28,4 @@ oxlint
 oxfmt
 oxlintrc
 oxfmtrc
+NOSYSTEM
